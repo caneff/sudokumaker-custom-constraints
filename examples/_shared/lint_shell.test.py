@@ -14,7 +14,7 @@ CLEAN = "#!/bin/sh\necho ok\n"
 # SC1073 and friends: a syntax error is error severity.
 BROKEN = "#!/bin/sh\nif then fi\n"
 # SC2086 is info severity only: below the bar.
-INFO_ONLY = "#!/bin/sh\nx=a\necho $x\n"
+INFO_ONLY = "#!/bin/sh\necho $1\n"
 
 
 def tree(tmp, files):
