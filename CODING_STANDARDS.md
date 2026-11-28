@@ -2,8 +2,8 @@
 
 The rules a change to a constraint (or its tests and generators) must satisfy.
 `just check-full` gates the mechanical part — StandardJS on the Node code, ruff
-on the Python generators, shellcheck at error severity on the tracked shell files
-(apt-installed, never downloaded; `docs/research/` scripts excluded), the probe goldens, and the soundness fuzz; `just
+on the Python generators, shellcheck at error severity on the tracked `.sh` files
+(apt-installed, never downloaded; dated `docs/research/YYYY-MM-DD-*/` scripts excluded), the probe goldens, and the soundness fuzz; `just
 check` is its fast subset for the build loop. The rules
 below are the part a gate cannot judge: a human reviewer or an agent reads them
 off the diff. StandardJS lints the `.js` constraint snippets too; the exclusions

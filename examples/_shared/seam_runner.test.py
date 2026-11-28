@@ -148,7 +148,7 @@ LINT = [
     "uvx ruff check examples",
     "uvx ruff format --check examples",
     "uv lock --check",
-    "uv run examples/_shared/lint_shell.py",
+    "python3 examples/_shared/lint_shell.py",
 ]
 
 # The fixture's lint steps and shared tests.
