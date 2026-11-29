@@ -6,6 +6,7 @@ numbers that decided it. Read this before trying a new one.
 | Variant | Kept / rejected | Mock-probe numbers | Real-app timing | Board + caveat | Commit |
 |---|---|---|---|---|---|
 | Base: exact support by enumeration, memoized on (position, largest placed, each later cell's barred digits); min/max fallback above `ENUMERATE_MAX_CELLS = 8` | kept (first slice) | soundness: 87 pools, 0 violations; exact against brute force on 4,228 short-line states | — | no board yet; the LMD fixtures time it (#1002) | #1004 |
+| House high-digit step: in a full house the line enters, the line's cells hold at most k high digits (2d ≥ top digit), so when exactly the needed number of the house's other cells can go high, each must; components watch the whole board, line support cached on the line's candidates | kept (SHIP, controller's ruling 2026-11-28) | soundness: 164 pools incl. a full-house pool, 0 violations; never-weaker fuzz passes | The Greatest Line 0.42× cold, 0.31× after-logical; the other four DNF → DNF (below) | LMD fixtures + eight-columns, 1-9 | #1007 |
 
 ## The fallback threshold
 
@@ -43,3 +44,58 @@ with `ENUMERATE_MAX_CELLS` patched to 99 (to 0 for the min/max check), build
 an n-cell line on `makePuzzle` with every cell holding the full range and the
 shape's houses declared, and time one `runUpdate` with `process.hrtime`. The
 probe scripts were throwaway and are not committed.
+
+## The house high-digit step (#1007)
+
+`just time greatest-line --board timing-fixture-<board>.txt`, 2026-11-28,
+3 reps, non-deterministic solve off, recorded app v2026.10.05-a3aef4c. The
+baseline is the component embedded in each committed fixture link (#1006's
+base enumeration); the candidate adds the house step, with
+`ENUMERATE_MAX_CELLS = 8` unchanged.
+
+| Fixture | Cold: baseline → candidate | After-logical: baseline → candidate | Verdict |
+|-|-|-|-|
+| The Greatest Line | 1200 ms → 500 ms (0.42) | 1300 ms → 400 ms (0.31) | SHIP (driver's two-row line) |
+| Eight columns | DNF → DNF | not reached | no ratio |
+| Dorlir's Line | DNF → DNF | not reached | no ratio |
+| Quartet | DNF → DNF | not reached | no ratio |
+| Olive Garden | DNF → DNF | not reached | no ratio |
+
+The baseline DNFs are `just time`'s refusals, verbatim:
+
+```
+eight-columns: RuntimeError: app-solve.mjs: /tmp/tmpmmvp8ec5/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+dorlirs-line:  RuntimeError: app-solve.mjs: /tmp/tmp2l3z1cdw/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+quartet:       RuntimeError: app-solve.mjs: /tmp/tmpjao83xht/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+olive-garden:  RuntimeError: app-solve.mjs: /tmp/tmpj5gxuli3/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+`just time` raises on the baseline and prints nothing about the candidate,
+so each candidate link was timed alone with `just time-link`. Each refused
+the same way after 3 min 18 s:
+
+```
+time-link: app-solve.mjs: .../timing-fixture-eight-columns.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+time-link: app-solve.mjs: .../timing-fixture-dorlirs-line.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+time-link: app-solve.mjs: .../timing-fixture-quartet.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+time-link: app-solve.mjs: .../timing-fixture-olive-garden.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+Olive Garden's `just time` and Quartet's `time-link` ran while the one-minute
+load average was 16 to 19, above the driver's quiet line of 16 (half of 32
+cores); the driver warned. A DNF is a DNF under any load, so neither result
+changes.
+
+**Why it ships.** The step clears the two-row rule on the one fixture whose
+baseline finishes. On the other four both sides fail to finish, which shows
+no harm the driver can measure (the spec run's controller, 2026-11-28).
+
+**Why eight columns does not move.** Chris added that board as the step's
+target. Each of its lines lies in one column, so a line puts at most one
+cell in any row: k is at most 1 in every row, the weakest bound the step
+has, and it forces a row only once no more than 4 of the row's other 8 cells
+can still go high. The step that board needs works across
+lines: rows 2-4 (1-based) each cross all 8 lines, and every line needs one
+high greatest cell. A per-line component cannot see that. The board also has
+no solution: CP-SAT finds it infeasible (`build_fixtures.test.py`), so the
+app has to rule out every filling.

@@ -72,7 +72,7 @@ function witness (m) {
 }
 assert.deepStrictEqual(witness(mod), [4, 5, 6, 7, 8, 9], 'G loses every digit below 4 in a box')
 // The fallback alone (threshold 0) keeps 3: the case the enumeration exists for.
-const fallback = load('GreatestLineComponent.js', [], src => patchSource(src, /^const ENUMERATE_MAX_CELLS = \d+$/m, 'const ENUMERATE_MAX_CELLS = 0'))
+const fallback = load('GreatestLineComponent.js', [], src => patchSource(src, /^const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = \d+$/m, 'const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = 0'))
 assert.deepStrictEqual(witness(fallback), [3, 4, 5, 6, 7, 8, 9], 'the min/max check keeps 3')
 
 // The same line bare (cells 1 and 2 see nothing): 1 + 1 < 3 is legal, so 3 stays.

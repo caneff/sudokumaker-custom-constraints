@@ -19,7 +19,11 @@ const HERE = import.meta.dirname
 const { load, read } = makeIo(HERE)
 const { rnd, pick } = makeRng(1004)
 const mod = load('GreatestLineComponent.js')
-const THRESHOLD = +read('GreatestLineComponent.js').match(/^const ENUMERATE_MAX_CELLS = (\d+)$/m)[1]
+const SRC = read('GreatestLineComponent.js')
+const THRESHOLD_WIDE = +SRC.match(/^const ENUMERATE_MAX_CELLS = (\d+)$/m)[1]
+const THRESHOLD_UP_TO_9 = +SRC.match(/^const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = (\d+)$/m)[1]
+// The enumeration cutoff the component uses for the range lo..hi.
+const thresholdFor = (lo, hi) => (hi - lo + 1 <= 9 ? THRESHOLD_UP_TO_9 : THRESHOLD_WIDE)
 
 const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
 
@@ -71,7 +75,7 @@ function draw (kind, n, lo, hi) {
 }
 
 const RANGES = [[1, 9], [1, 6], [0, 8], [1, 16], [1, 29]]
-const maxLength = ([lo, hi]) => (hi >= 29 ? 6 : hi >= 16 ? THRESHOLD : THRESHOLD + 2)
+const maxLength = ([lo, hi]) => (hi >= 29 ? 6 : hi >= 16 ? THRESHOLD_WIDE : thresholdFor(lo, hi) + 2)
 const iters = ([lo, hi]) => (hi >= 29 ? 400 : hi >= 16 ? 1000 : 2000)
 
 let bad = 0
@@ -132,7 +136,7 @@ function drawFullHouse (n, lo, hi) {
 for (const r of [[1, 9], [1, 6], [0, 8], [1, 16]]) {
   const [lo, hi] = r
   installGlobals(lo, hi)
-  for (let n = 3; n <= THRESHOLD + 2; n++) {
+  for (let n = 3; n <= thresholdFor(lo, hi) + 2; n++) {
     const label = `full house ${n} cells, ${lo}-${hi}`
     let housePruned = 0
     let watched = null
@@ -229,7 +233,7 @@ let runs = 0
 for (const [lo, hi] of [[1, 9], [0, 8], [1, 16]]) {
   installGlobals(lo, hi)
   for (let iter = 0; iter < 3000; iter++) {
-    const n = 3 + ((rnd() * (THRESHOLD + 1)) | 0)
+    const n = 3 + ((rnd() * (thresholdFor(lo, hi) + 1)) | 0)
     const digits = rnd() < 0.5 ? legalLine(rnd, n, lo, hi) : range(1, n).map(() => lo + ((rnd() * (hi - lo + 1)) | 0))
     const cells = range(0, n - 1)
     const truth = {}

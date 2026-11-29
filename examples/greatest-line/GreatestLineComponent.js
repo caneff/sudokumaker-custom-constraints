@@ -12,8 +12,11 @@
 //! see each other. The digit range comes from `helpers.digits`.
 
 // Lines of more cells than this use the min/max check instead of enumerating
-// fillings. The measurement behind the number is in OPTIMIZATION_LOG.md.
+// fillings. The cost grows with the digit count far faster than with the cell
+// count, so a range of at most 9 digits has its own cutoff (Chris,
+// 2026-11-28). The measurements behind both numbers are in OPTIMIZATION_LOG.md.
 const ENUMERATE_MAX_CELLS = 8
+const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = 13
 
 // `watch` is every cell whose change should rerun `update`: main.js passes the
 // whole board, since the houses the line enters are read only at solve time
@@ -243,7 +246,8 @@ function * update (instance, puzzle) {
   // on any cell of the board: reuse the last answer while they stand.
   const key = cand.join()
   if (instance.supportKey !== key) {
-    instance.support = line.length > ENUMERATE_MAX_CELLS
+    const maxCells = hi - lo + 1 <= 9 ? ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS : ENUMERATE_MAX_CELLS
+    instance.support = line.length > maxCells
       ? boundSupport(cand)
       : enumerateSupport(instance, cand, seenMasks(instance, puzzle), lo)
     instance.supportKey = key
