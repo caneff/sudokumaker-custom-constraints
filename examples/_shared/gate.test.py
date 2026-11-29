@@ -75,6 +75,7 @@ LINT = {
     "uvx ruff check examples",
     "uvx ruff format --check examples",
     "uv lock --check",
+    "python3 examples/_shared/lint_shell.py",
 }
 
 SCRIPTS = {
