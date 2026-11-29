@@ -11,7 +11,7 @@ component checks nothing else. Spec: #1002.
 
 The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
 
-https://sudokumaker.app/p/zkPpbQWBHH
+https://sudokumaker.app/p/DCfzDJJC9J
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from. The
 four LMD timing fixtures are under `## Timing fixtures`.
@@ -63,9 +63,11 @@ range comes from `helpers.digits`.
   order, each capped at G - 1 - (the largest other value placed so far), with
   seen cells kept distinct. A candidate stays only if some legal filling uses
   it. The header holds the soundness argument.
-- **Long-line fallback.** Above `ENUMERATE_MAX_CELLS` cells (8) the component
-  uses a min/max check on the candidates that ignores which cells see each
-  other. The threshold's measurement is in `OPTIMIZATION_LOG.md`.
+- **Long-line fallback.** Above a cutoff the component uses a min/max check
+  on the candidates that ignores which cells see each other. The cutoff is
+  `ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS` (13) when the range has at most 9
+  digits and `ENUMERATE_MAX_CELLS` (8) otherwise. Both measurements, and the
+  fixture timing that set 13, are in `OPTIMIZATION_LOG.md`.
 - **House high-digit step.** A digit is high when twice it reaches the top
   digit, so at most one non-G cell is high and a line holds at most two. In
   each full house the line enters, its cells there hold at most k high digits
@@ -200,3 +202,25 @@ go DNF → DNF: the baseline refused under `just time`, and the candidate
 link refused alone under `just time-link`, every rep at the timeout. The
 refusals verbatim, the load warning on two of the runs, and why eight
 columns does not move are in `OPTIMIZATION_LOG.md`.
+
+### The 1-9 cutoff (#1007)
+
+`just time greatest-line --board timing-fixture-<board>.txt`, run 2026-11-28,
+the cutoff at 13 against the house step at cutoff 8:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-28 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 400ms | 300ms | 0.75 | PASS |
+| 2026-11-28 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 400ms | 0ms | 0.00 | PASS |
+
+two-row rule: SHIP. Dorlir's Line's baseline refused (all 3 reps at the
+timeout); its candidate link, timed alone with `just time-link`, solved:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-28 | v2026.10.05-a3aef4c | timing-fixture-dorlirs-line.txt cold | 100ms | — | — | — |
+| 2026-11-28 | v2026.10.05-a3aef4c | timing-fixture-dorlirs-line.txt after-logical | 0ms | — | — | — |
+
+Olive Garden, whose 9-cell line the cutoff also changes, stays DNF → DNF:
+its candidate link refused alone under `just time-link`. Details in
+`OPTIMIZATION_LOG.md`.
