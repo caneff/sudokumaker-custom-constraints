@@ -33,12 +33,6 @@ const ENUMERATE_MAX_CELLS = [[9, 13], [16, 8], [20, 6], [25, 5], [Infinity, 4]]
 // OPTIMIZATION_LOG.md.
 const SCATTER_MAX_HOUSES = 2
 
-// Live caps (#1019): the grouped count reads each line's cap from its current
-// support, not only from geometry. false keeps the geometric caps alone. Off:
-// it solves nothing new on the shipped board or the LMD fixtures and costs
-// time there (OPTIMIZATION_LOG.md).
-const LIVE_CAPS = false
-
 // The most candidate states a line keeps its support for (`lineSupport`). At
 // 1024 the LMD fixtures' hit rate is within half a point of an unbounded map,
 // and an entry costs 200-340 bytes, so a full map holds at most 0.35 MB per
@@ -58,16 +52,13 @@ function getAffectedCells (line, watch = line) {
 }
 
 // A line component gets (line, watch). The board-level component gets
-// (lines, board, width, lineComponents): every drawn group's cells, the
-// board's row length, and the line components main.js built for them, in the
-// same order; the width is what marks that role, and `instance.lines` is what
-// `update` and `validate` read it from. The grouped count reads each line's
-// support through its component (`lineSupport`), so the two share one cache.
-function setParams (instance, cells, watch, width, lineComponents) {
+// (lines, board, width): every drawn group's cells and the board's row
+// length; the width is what marks that role, and `instance.lines` is what
+// `update` and `validate` read it from.
+function setParams (instance, cells, watch, width) {
   if (width !== undefined) {
     instance.lines = cells
     instance.width = width
-    instance.lineComponents = lineComponents
     return
   }
   const line = cells
@@ -443,16 +434,13 @@ function boundCaps (size, lo, hi) {
 // skipped); otherwise each region is a house group alone, named after its
 // first cell. A board with no full house has none.
 //
-// Each is { label, houses, off, parts }: its name in a message, how many
-// houses it is made of, its cells on no line, and its parts.
-// A part is { at, inside, pos, caps, sees }, one per line with cells in it:
-// `at` indexes `instance.groupLines` and `instance.groupOwners`, `inside`
-// lists its positions inside the house group, `caps[t]` is the line's
-// geometric cap there, and for a line the enumeration covers, `pos` masks
-// `inside` and `sees` holds its seen masks; past the cutoff both are null and
-// the line is never filtered. A line's owner
-// is its line component, whose support cache the grouped count shares, or a
-// bare { line } when main.js passed none (a test's direct construction).
+// Each is { label, houses, off, parts, supply }: its name in a message, how
+// many houses it is made of, its cells on no line, its parts and its supply.
+// A part is { at, pos, caps, sees }, one per line with cells in it: `at`
+// indexes `instance.groupLines`, `caps[t]` is the line's cap there, and for a
+// line the enumeration covers, `pos` masks its positions inside the house
+// group and `sees` holds its seen masks; past the cutoff both are null and the
+// line is never filtered. `supply[t]` sums the parts' caps.
 function houseGroups (instance, puzzle, lo, hi) {
   if (instance.houseGroups) return instance.houseGroups
   const digitCount = hi - lo + 1
@@ -516,33 +504,32 @@ function houseGroups (instance, puzzle, lo, hi) {
     }
   }
 
-  const kept = instance.lines.flatMap((line, i) => line.length >= 3 ? [i] : [])
-  const lines = kept.map(i => instance.lines[i])
-  const owners = kept.map(i => instance.lineComponents?.[i] ?? { line: instance.lines[i] })
+  const lines = instance.lines.filter(line => line.length >= 3)
   const onLine = new Set(lines.flat())
-  const sees = lines.map((line, at) => line.length <= enumerateMaxCells(digitCount) ? seenMasks(owners[at], puzzle) : null)
+  const sees = lines.map(line => line.length <= enumerateMaxCells(digitCount) ? seenMasks({ line }, puzzle) : null)
   const highSets = lines.map((line, at) => sees[at] && lineHighSets(line.length, sees[at], lo, hi))
   instance.houseGroups = sets.map(({ label, houses, cells }) => {
     const inGroup = new Set(cells)
     const parts = []
+    const supply = new Array(hi + 1).fill(0)
     lines.forEach((line, at) => {
-      const inside = line.flatMap((cell, i) => inGroup.has(cell) ? [i] : [])
-      if (inside.length === 0) return
+      const inside = line.filter(cell => inGroup.has(cell)).length
+      if (inside === 0) return
       let pos = null
       let caps
       if (sees[at]) {
         pos = 0
-        for (const i of inside) pos |= 1 << i
+        line.forEach((cell, i) => { if (inGroup.has(cell)) pos |= 1 << i })
         caps = lineCaps(highSets[at], pos, lo, hi)
       } else {
-        caps = boundCaps(inside.length, lo, hi)
+        caps = boundCaps(inside, lo, hi)
       }
-      parts.push({ at, inside, pos, caps, sees: sees[at] })
+      for (let t = lo; t <= hi; t++) supply[t] += caps[t]
+      parts.push({ at, pos, caps, sees: sees[at] })
     })
-    return { label, houses, off: cells.filter(c => !onLine.has(c)), parts }
+    return { label, houses, off: cells.filter(c => !onLine.has(c)), parts, supply }
   })
   instance.groupLines = lines
-  instance.groupOwners = owners
   return instance.houseGroups
 }
 
@@ -573,29 +560,6 @@ function filteredSupport (part, cand, lo, t, count) {
     part.filtered.set(key, support)
   }
   return support
-}
-
-// For each line of the grouped count, the highest digit each of its cells
-// can hold in some legal filling, read off the line's current support (shared
-// with its line component through `lineSupport`). Null when LIVE_CAPS is off.
-function liveTops (instance, puzzle, masks, lo, hi) {
-  if (!LIVE_CAPS) return null
-  return instance.groupLines.map((line, at) => {
-    const cand = line.map(cell => masks[cell])
-    return lineSupport(instance.groupOwners[at], puzzle, cand, lo, hi).keep.map(highBit)
-  })
-}
-
-// A part's cap for each t: its geometric cap, and with live tops no more than
-// the cells of `inside` whose support still reaches t. Sound: the true
-// filling's digit in each cell is in its support, so its cells of t or more
-// all reach t.
-function partCaps (part, tops, lo, hi) {
-  if (tops === null) return part.caps
-  const reach = new Array(hi + 2).fill(0)
-  for (const i of part.inside) if (tops[part.at][i] >= lo) reach[tops[part.at][i]]++
-  for (let t = hi - 1; t >= lo; t--) reach[t] += reach[t + 1]
-  return part.caps.map((cap, t) => Math.min(cap, reach[t]))
 }
 
 // A 32-bit hash of the board's candidate masks, the state the grouped count
@@ -630,13 +594,9 @@ function * groupCount (instance, puzzle) {
   const sig = boardSignature(masks)
   if (sig === instance.sig) return
   const top = masks.map(highBit)
-  const tops = liveTops(instance, puzzle, masks, lo, hi)
   let changed = false
-  for (const { label, houses, off, parts } of groups) {
+  for (const { label, houses, off, parts, supply } of groups) {
     const needs = `${label} ${houses > 1 ? 'need' : 'needs'}`
-    const capsOf = parts.map(part => partCaps(part, tops, lo, hi))
-    const supply = new Array(hi + 1).fill(0)
-    for (const caps of capsOf) for (let t = lo; t <= hi; t++) supply[t] += caps[t]
     const reach = new Array(hi + 2).fill(0)
     for (const cell of off) reach[top[cell]]++
     for (let t = hi - 1; t >= lo; t--) reach[t] += reach[t + 1]
@@ -654,9 +614,8 @@ function * groupCount (instance, puzzle) {
         const change = removal(puzzle, masks[cell] & below, cell)
         if (change) { changed = true; yield change }
       }
-      for (const [k, part] of parts.entries()) {
-        const { at, sees } = part
-        const caps = capsOf[k]
+      for (const part of parts) {
+        const { at, caps, sees } = part
         if (sees === null || caps[t] === 0) continue
         const line = instance.groupLines[at]
         const cand = line.map(cell => masks[cell])

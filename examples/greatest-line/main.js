@@ -6,9 +6,10 @@
 // the board's cells 0 to width x height - 1 (bundle.claude.js:8648). One more
 // component, registered after the lines, gets every line and the board's
 // width: the grouped count of high digits across runs of rows and columns
-// (#1014). It also gets the line components, to read each line's support
-// from the same cache (#1019).
+// (#1014).
 const board = Array.from({ length: puzzle.width * puzzle.height }, (_, i) => i)
-const lineComponents = input.groups.map(g => new GreatestLineComponent(helpers.naming.getCageName('Greatest Line', g.cells), g.cells, board))
-for (const component of lineComponents) puzzle.addConstraintComponent(component)
-puzzle.addConstraintComponent(new GreatestLineComponent('Greatest Line', input.groups.map(g => g.cells), board, puzzle.width, lineComponents))
+for (const g of input.groups) {
+  const name = helpers.naming.getCageName('Greatest Line', g.cells)
+  puzzle.addConstraintComponent(new GreatestLineComponent(name, g.cells, board))
+}
+puzzle.addConstraintComponent(new GreatestLineComponent('Greatest Line', input.groups.map(g => g.cells), board, puzzle.width))
