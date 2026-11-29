@@ -88,7 +88,7 @@ export const clickIcon = (page, iconName) => page.evaluate((icon) => {
 // settings -> the toggle and the list. Throws if any step is missing: a
 // silently-skipped toggle would run a non-deterministic solve, and callers
 // rely on this having actually landed.
-export async function makeDeterministic (page) {
+export async function pinFinderSettings (page) {
   await clickText(page, 'Tools')
   await page.waitForTimeout(300)
   const cog = await clickIcon(page, 'CogWheel')
@@ -116,7 +116,7 @@ export async function makeDeterministic (page) {
   return logicSteps
 }
 
-// More passes than the finder has step types (13 in v2026.10.05), so a list
+// More passes than the finder has step types (14 in v2026.10.05), so a list
 // that keeps shrinking always clears before the cap.
 const LOGIC_STEP_PASSES = 16
 
@@ -125,7 +125,7 @@ const LOGIC_STEP_PASSES = 16
 // and return the setting the run used, 'none'. The list decides whether a hard
 // board finishes (docs/research/2026-11-29-app-search-vs-autostep/), so a run
 // that times it with a step on would not be comparable with any earlier row.
-// Runs on the Advanced settings panel makeDeterministic opens. One step is
+// Runs on the Advanced settings panel pinFinderSettings opens. One step is
 // cleared per pass: the app's LogicStepSelector emits the list minus a step
 // computed from its last rendered list, so a second click before the re-render
 // puts the first step back. The list is read back from each item's rendered

@@ -107,8 +107,9 @@ def run_app_solve(
 
 
 def combine_reps(link_path, reps):
-    """One link's {median, version, repsRun, repsTimedOut, repsRefuted, refuted}
-    from its one-rep driver results, judged by check_app_solve_result: every
+    """One link's {median, version, logicSteps, repsRun, repsTimedOut,
+    repsRefuted, refuted} from its one-rep driver results (logicSteps is the
+    first rep's setting, None when it carried none), judged by check_app_solve_result: every
     rep that finished or refuted must carry the app version, and a link with
     none finished and none refuted is a timeout. A refuted rep has a verdict and
     no time. A link is `refuted` when every rep refuted it; with non-deterministic
@@ -126,12 +127,6 @@ def combine_reps(link_path, reps):
         )
     for r in finished + refuted_reps:
         check_version(link_path, r)
-    settings = {r.get("logicSteps") for r in reps}
-    if len(settings) > 1:
-        shown = ", ".join(sorted(repr(v) for v in settings))
-        raise RuntimeError(
-            f"app-solve.mjs: {link_path}: reps disagree on logic steps: {shown}"
-        )
     done = [r["median"] for r in finished]
     refuted = bool(refuted_reps)
     versioned = finished or refuted_reps
@@ -139,8 +134,9 @@ def combine_reps(link_path, reps):
         "median": statistics.median_high(done) if done else None,
         "version": versioned[0]["version"] if versioned else None,
         # The finder's "Logical steps to try before brute-forcing" setting the
-        # driver pinned and read back (#1026); None when no rep read one.
-        "logicSteps": settings.pop() if settings else None,
+        # driver pinned and read back (#1026), from the first rep: the pin
+        # returns 'none' or throws, so every rep reads the same.
+        "logicSteps": reps[0].get("logicSteps") if reps else None,
         "repsRun": len(reps),
         "repsRefuted": len(refuted_reps),
         "refuted": refuted,
@@ -176,10 +172,10 @@ def busy_note(*timed):
     return f" (BUSY load {worst:.1f} > {hot[0]['loadThreshold']:g})"
 
 
-def _row(date, version, board, baseline, candidate, ratio, verdict):
+def _row(date, version_cell, board, baseline, candidate, ratio, verdict):
     """The one 7-column paste-ready row, shared by build_row and
     build_link_row so the two cannot drift apart."""
-    return f"| {date} | {version} | {board} | {baseline} | {candidate} | {ratio} | {verdict} |"
+    return f"| {date} | {version_cell} | {board} | {baseline} | {candidate} | {ratio} | {verdict} |"
 
 
 def ratio_cell(ratio):
@@ -188,7 +184,7 @@ def ratio_cell(ratio):
     return "—" if ratio is None else "∞" if ratio == INF else f"{ratio:.2f}"
 
 
-def build_row(date, version, board, baseline_ms, candidate_ms=None, note=""):
+def build_row(date, version_cell, board, baseline_ms, candidate_ms=None, note=""):
     """The paste-ready row, its verdict and its ratio. candidate_ms=None means
     byte-equal code: baseline-only row, verdict BASELINE, ratio None. PASS
     means candidate_ms <= 0.9 x baseline_ms on this row alone; the two-row
@@ -207,7 +203,7 @@ def build_row(date, version, board, baseline_ms, candidate_ms=None, note=""):
     )
     row = _row(
         date,
-        version,
+        version_cell,
         board,
         ms_cell(baseline_ms),
         candidate_cell,
@@ -217,7 +213,7 @@ def build_row(date, version, board, baseline_ms, candidate_ms=None, note=""):
     return row, verdict, ratio
 
 
-def build_link_row(date, version, board, a_ms, b_ms, note):
+def build_link_row(date, version_cell, board, a_ms, b_ms, note):
     """`just time-link`'s paste-ready row, same columns as build_row. The
     verdict cell holds no ship verdict -- no candidate component is involved,
     so the two-row rule does not apply. With one link (b_ms None) the
@@ -229,7 +225,7 @@ def build_link_row(date, version, board, a_ms, b_ms, note):
     else:
         b_cell = ms_cell(b_ms)
         shown = ratio_shown(a_ms, b_ms, row_ratio(a_ms, b_ms))
-    return _row(date, version, board, ms_cell(a_ms), b_cell, shown, f"—{note}")
+    return _row(date, version_cell, board, ms_cell(a_ms), b_cell, shown, f"—{note}")
 
 
 def row_ms(timed):
@@ -254,10 +250,11 @@ def time_modes(baseline_link, candidate_link, ring_clues, labels, make_row):
     """Both modes timed, the cold row then the after-logical row
     (docs/real-app-timing.md), and what `make_row` built for each, in that
     order. `labels` is the (cold, after-logical) board-cell pair;
-    `make_row(version, label, baseline_ms, candidate_ms, note)` is a row
-    builder with its date bound (build_row or build_link_row), and every row
-    gets the busy note and setting_cell's version cell through it. The one place the two modes are looped,
-    shared by `just time` and `just time-link`."""
+    `make_row(version_cell, label, baseline_ms, candidate_ms, note)` is a
+    row builder with its date bound (build_row or build_link_row), and every
+    row gets setting_cell's version cell and the busy note through it. The
+    one place the two modes are looped, shared by `just time` and
+    `just time-link`."""
     built = []
     for after_logical, label in zip((False, True), labels, strict=True):
         base, cand = run_app_solve(

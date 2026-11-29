@@ -268,25 +268,16 @@ if __name__ == "__main__":
     assert app_timing.combine_reps(B, [ok, ok, ok])["version"] == "v1"
 
     # The finder's logical-steps setting (#1026): combine_reps carries the
-    # one value its reps read, and reps that disagree raise, naming the link
-    # and both values: a row cannot name one setting for reps run under two.
+    # value its reps read.
     assert (
         app_timing.combine_reps(B, [{**ok, "logicSteps": "none"}] * R)["logicSteps"]
         == "none"
     )
-    try:
-        app_timing.combine_reps(
-            B, [{**ok, "logicSteps": "none"}, {**ok, "logicSteps": "X-Wings"}]
-        )
-    except RuntimeError as e:
-        assert str(e) == (
-            f"app-solve.mjs: {B}: reps disagree on logic steps: 'X-Wings', 'none'"
-        ), e
-    else:
-        raise AssertionError("reps that disagree on logic steps must raise")
     # time_modes refuses a link with no setting read: the row would not say
     # what the finder ran with.
-    with fake_solve({B: [(1000, {"logicSteps": None})] * R}):
+    # Both modes' worth of reps, so the refusal is what ends the run, not the
+    # fake running out.
+    with fake_solve({B: [(1000, {"logicSteps": None})] * (2 * R)}):
         try:
             app_timing.time_modes(
                 B, None, False, ("x", "x a"), functools.partial(build_row, "d")

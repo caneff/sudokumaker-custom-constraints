@@ -22,7 +22,7 @@ await withApp({ live }, async app => {
   const page = await app.newPage()
   page.on('pageerror', e => console.error('PAGEERROR', e.message))
 
-  await openLink(page, link, { deterministic: false })
+  await openLink(page, link, { pinSettings: false })
   const opening = await readGrid(page, size)
   const title = await page.title()
 
