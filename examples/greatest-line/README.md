@@ -285,7 +285,8 @@ time-link: app-solve.mjs: .scratch/links/A-timing-fixture-olive-garden.txt: all 
 
 Eight columns: PENDING (the rerun on the #1020 driver).
 
-Whether the grouped count ships is Chris's call (#1014, decision 1).
+The grouped count ships anyway (Chris's ruling 2026-11-29): "those are minor slowdowns compared to enabling new power", the new
+power being boards like eight columns refuted without search.
 
 **With and without the #1007 house step** (#1014, decision 6). The candidate
 (a) against the same code with the house step removed (b), `just time-link
@@ -301,6 +302,7 @@ Whether the grouped count ships is Chris's call (#1014, decision 1).
 | 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-dorlirs-line.txt (a) vs B-timing-fixture-dorlirs-line.txt (b) after-logical | 100ms | 100ms | 1.00 | — |
 
 Beside the grouped count, the house step still cuts The Greatest Line's cold
-solve ninefold and costs nothing measurable on the other two; Quartet, Olive
+solve ninefold and costs nothing measurable on the other two, so it stays
+(Chris's ruling 2026-11-29); Quartet, Olive
 Garden and eight columns refused on both sides (the pair's first link, a,
 refused first; the refusals are in `OPTIMIZATION_LOG.md`).

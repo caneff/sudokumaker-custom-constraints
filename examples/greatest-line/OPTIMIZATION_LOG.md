@@ -9,7 +9,7 @@ numbers that decided it. Read this before trying a new one.
 | House high-digit step: in a full house the line enters, the line's cells hold at most k high digits (2d ≥ top digit), so when exactly the needed number of the house's other cells can go high, each must; components watch the whole board, line support cached on the line's candidates | kept (SHIP, Chris's ruling 2026-11-28) | soundness: 164 pools incl. a full-house pool, 0 violations; never-weaker fuzz passes | The Greatest Line 0.42× cold, 0.31× after-logical; the other four DNF → DNF (below) | LMD fixtures + eight-columns, 1-9 | #1007 |
 | Cutoff keyed on digits: enumerate up to `ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = 13` cells when the range has at most 9 digits; wider ranges keep 8 | kept (#1007) | 1-9, one call, every cell open: 13 cells at most 2.8 ms in contiguous house shapes, 15.3 ms with every third cell in one house (below) | The Greatest Line 0.75× cold, 400 → 0 ms after-logical; Dorlir's Line DNF → 100 ms cold, 0 ms after-logical; Olive Garden DNF → DNF | The Greatest Line, Dorlir's Line, Olive Garden (the fixtures with lines over 8 cells), 1-9 | #1007 |
 | Cutoff for wider ranges keyed on the digit count: `ENUMERATE_MAX_CELLS` becomes a table, 8 cells up to 16 digits, 6 up to 20, 5 up to 25, 4 above (it was 8 for every range over 9 digits) | kept (#1002 fix round) | one call, every cell open, the line inside one house: 1-16 8 cells 5.4 ms, 1-20 6 cells 5.8 ms, 1-25 5 cells 6.0 ms, 1-29 4 cells 1.7 ms (was 386.8 ms at 8 cells) (below) | none: no fixture has more than 9 digits | mock probe only; weaker than the frozen floor on lines of 5-8 cells above 16 digits, a range the never-weaker sweep does not draw | #1002 |
-| Grouped count: for each threshold t and each run of row or column houses (or box band, stack, or irregular region), refute when the lines' geometric caps plus the free cells that can reach t fall short of the group's demand, and at equality force the free cells and filter the lines' support; one board-level component in the same segment, houses found by seen-cell queries | pending Chris's ruling (#1014, decision 1) | soundness: 186 pools, 0 violations; caps exact against brute force on 900 short lines; mock setup 7-36 ms (groups and caps), first sweep up to 100 ms on Dorlir's Line's two 13-cell lines, later sweeps under 0.25 ms | NO SHIP on all three boards that finish: shipped 1.67× cold, The Greatest Line 1.33× cold, Dorlir's Line 2.00× cold and 0 → 100 ms after-logical; Quartet and Olive Garden DNF → DNF; eight columns refuted at setup (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1014 |
+| Grouped count: for each threshold t and each run of row or column houses (or box band, stack, or irregular region), refute when the lines' geometric caps plus the free cells that can reach t fall short of the group's demand, and at equality force the free cells and filter the lines' support; one board-level component in the same segment, houses found by seen-cell queries | kept (Chris's ruling 2026-11-29: "those are minor slowdowns compared to enabling new power", the new power being boards like eight columns refuted) | soundness: 186 pools, 0 violations; caps exact against brute force on 900 short lines; mock setup 7-36 ms (groups and caps), first sweep up to 100 ms on Dorlir's Line's two 13-cell lines, later sweeps under 0.25 ms | NO SHIP on all three boards that finish: shipped 1.67× cold, The Greatest Line 1.33× cold, Dorlir's Line 2.00× cold and 0 → 100 ms after-logical; Quartet and Olive Garden DNF → DNF; eight columns refuted at setup (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1014 |
 
 ## The fallback threshold
 
@@ -179,8 +179,23 @@ count below.
 
 ## The grouped count (#1014)
 
-Built whatever the timing said (Chris, 2026-11-29, decision 1); whether it
-ships is his call. The rows are in the README's `### Grouped count (#1014)`.
+Kept (Chris's ruling 2026-11-29): "those are minor slowdowns compared to enabling new power". The new power is refuting
+boards like eight columns without search. The `just time` rows it ships
+against, verbatim:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line | 600ms | 1000ms | 1.67 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 300ms | 400ms | 1.33 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) | 100ms | 200ms | 2.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 0ms | 100ms | ∞ | FAIL |
+two-row rule: NO SHIP
+```
+
+The README's `### Grouped count (#1014)` holds them as a table.
 
 **What it does to the boards.** In Node, through the solver bundle's
 logical steps (a throwaway probe, 2026-11-29): eight columns is refused at
@@ -216,7 +231,8 @@ time-link: app-solve.mjs: .scratch/links/A-timing-fixture-eight-columns.txt: all
 
 On the #1020 driver: PENDING.
 
-**The house step beside it** (decision 6). Removing the #1007 step from the
+**The house step beside it** (decision 6; kept, Chris's ruling
+2026-11-29). Removing the #1007 step from the
 candidate: The Greatest Line 500 → 4500 ms cold (b/a 9.00) and 100 → 0 ms
 after-logical, the shipped board and Dorlir's Line 1.00. Quartet, Olive
 Garden and eight columns refused, the candidate side first:
