@@ -126,12 +126,21 @@ def combine_reps(link_path, reps):
         )
     for r in finished + refuted_reps:
         check_version(link_path, r)
+    settings = {r.get("logicSteps") for r in reps}
+    if len(settings) > 1:
+        shown = ", ".join(sorted(repr(v) for v in settings))
+        raise RuntimeError(
+            f"app-solve.mjs: {link_path}: reps disagree on logic steps: {shown}"
+        )
     done = [r["median"] for r in finished]
     refuted = bool(refuted_reps)
     versioned = finished or refuted_reps
     data = {
         "median": statistics.median_high(done) if done else None,
         "version": versioned[0]["version"] if versioned else None,
+        # The finder's "Logical steps to try before brute-forcing" setting the
+        # driver pinned and read back (#1026); None when no rep read one.
+        "logicSteps": settings.pop() if settings else None,
         "repsRun": len(reps),
         "repsRefuted": len(refuted_reps),
         "refuted": refuted,
@@ -228,13 +237,26 @@ def row_ms(timed):
     return REFUTED if timed.get("refuted") else timed["median"]
 
 
+def setting_cell(link_path, timed):
+    """A row's version cell: the app version, then the finder's logical-steps
+    setting the run used (`v2026.10.05-abc, logic steps: none`, #1026). That
+    setting decides whether a hard board finishes, so a row that does not name
+    it cannot be compared with another. Raises naming link_path when the
+    driver read no setting."""
+    if timed.get("logicSteps") is None:
+        raise RuntimeError(
+            f"app-solve.mjs could not read the logic-steps setting for {link_path}"
+        )
+    return f"{timed['version']}, logic steps: {timed['logicSteps']}"
+
+
 def time_modes(baseline_link, candidate_link, ring_clues, labels, make_row):
     """Both modes timed, the cold row then the after-logical row
     (docs/real-app-timing.md), and what `make_row` built for each, in that
     order. `labels` is the (cold, after-logical) board-cell pair;
     `make_row(version, label, baseline_ms, candidate_ms, note)` is a row
     builder with its date bound (build_row or build_link_row), and every row
-    gets the busy note through it. The one place the two modes are looped,
+    gets the busy note and setting_cell's version cell through it. The one place the two modes are looped,
     shared by `just time` and `just time-link`."""
     built = []
     for after_logical, label in zip((False, True), labels, strict=True):
@@ -243,7 +265,7 @@ def time_modes(baseline_link, candidate_link, ring_clues, labels, make_row):
         )
         built.append(
             make_row(
-                base["version"],
+                setting_cell(baseline_link, base),
                 label,
                 row_ms(base),
                 row_ms(cand) if cand else None,

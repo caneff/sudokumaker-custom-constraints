@@ -71,13 +71,15 @@ async function checkSearchable (page, name) {
 
 // Open `link` on `page`: the one open every browser script shares. Goes to
 // the link on networkidle, settles 1500 ms, then turns off "Non-deterministic
-// solve" (`deterministic: false` skips the clicks, for a probe that reads an
-// answer, not a time). A caller that reads the opening board does so after
-// this returns and before solveOpen.
+// solve" and clears the finder's logical-steps list (`deterministic: false`
+// skips the clicks, for a probe that reads an answer, not a time). Returns
+// `{ logicSteps }`: the list's setting as makeDeterministic read it back
+// ('none'), or null when the clicks were skipped and nothing was set. A caller
+// that reads the opening board does so after this returns and before solveOpen.
 export async function openLink (page, link, { deterministic = true } = {}) {
   await page.goto(link, { waitUntil: 'networkidle', timeout: 90000 })
   await page.waitForTimeout(1500)
-  if (deterministic) await makeDeterministic(page)
+  return { logicSteps: deterministic ? await makeDeterministic(page) : null }
 }
 
 // On a page openLink opened, run the solve button, wait for the VERDICT and
@@ -109,10 +111,10 @@ export async function solveOpen (page, { iconName = 'ShowCandidates', afterLogic
 
 // openLink then solveOpen, for a script that opens a fresh page per solve and
 // reads nothing between the two. `deterministic` goes to openLink; the rest to
-// solveOpen.
+// solveOpen. Returns solveOpen's record plus openLink's `logicSteps`.
 export async function solveInApp (page, link, { deterministic = true, ...options } = {}) {
-  await openLink(page, link, { deterministic })
-  return solveOpen(page, options)
+  const { logicSteps } = await openLink(page, link, { deterministic })
+  return { ...await solveOpen(page, options), logicSteps }
 }
 
 // Wait for the app's VERDICT on `page`, then read the readout. The wait ends

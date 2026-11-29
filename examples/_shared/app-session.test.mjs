@@ -53,7 +53,7 @@ import { readTrialVerdict } from './app-strip.mjs'
     goto: async (url, opts) => { calls.push(['goto', url, opts.waitUntil]) },
     waitForTimeout: async ms => { calls.push(['wait', ms]) }
   }
-  await openLink(page, 'https://example.invalid/p', { deterministic: false })
+  assert.deepStrictEqual(await openLink(page, 'https://example.invalid/p', { deterministic: false }), { logicSteps: null })
   assert.deepStrictEqual(calls, [['goto', 'https://example.invalid/p', 'networkidle'], ['wait', 1500]])
 }
 
@@ -70,20 +70,25 @@ import { readTrialVerdict } from './app-strip.mjs'
       goto: async url => { calls.push('goto') },
       waitForTimeout: async () => {},
       // clickText/clickIcon pass the text or icon as the argument and get a
-      // click back; the toggle read passes none and gets 'off'. Anything
+      // click back; the toggle read passes none and gets 'off', the
+      // logical-steps read none and an empty list (#1026). Anything
       // else (solveOpen's board read) ends the stub's run.
       evaluate: async (fn, arg) => {
         if (typeof arg === 'string') { calls.push(arg); return true }
         if (arg === undefined && String(fn).includes('Non-deterministic')) { calls.push('toggle'); return 'off' }
+        // the logical-steps read finds the app default, nothing on
+        if (arg === undefined && String(fn).includes('LogicStepSelector')) { calls.push('logic steps'); return [] }
         throw new Error('stub: no board')
       },
       keyboard: { press: async key => { calls.push(key) } }
     }
   }
-  const clicks = ['Tools', 'CogWheel', 'Solver settings', 'Solutions finder', 'Advanced settings', 'toggle', 'Escape']
+  const clicks = ['Tools', 'CogWheel', 'Solver settings', 'Solutions finder', 'Advanced settings', 'toggle', 'logic steps', 'Escape']
 
+  // openLink returns the logical-steps setting the run used; a probe that
+  // skips the clicks set nothing, so it has none to report.
   const opened = deterministicPage()
-  await openLink(opened, 'https://example.invalid/p')
+  assert.deepStrictEqual(await openLink(opened, 'https://example.invalid/p'), { logicSteps: 'none' })
   assert.deepStrictEqual(opened.calls, ['goto', ...clicks])
 
   const whole = deterministicPage()
