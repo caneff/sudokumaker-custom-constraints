@@ -38,6 +38,8 @@ call, so a wide-range board with long lines would want a lower threshold or a
 threshold keyed on digits as well as cells. No such board is planned. #1002's
 fixture-timing ticket confirms or moves the threshold on the LMD boards.
 
-Probes: `.scratch/probe-threshold.mjs` (bare) and `.scratch/probe-seen.mjs`
-(seen shapes) in the #1004 worktree, not committed; each loads the component
-with the threshold patched to 99 (and to 0 for the min/max column).
+How it was measured: load the component through `harness-lib`'s `makeIo`
+with `ENUMERATE_MAX_CELLS` patched to 99 (to 0 for the min/max check), build
+an n-cell line on `makePuzzle` with every cell holding the full range and the
+shape's houses declared, and time one `runUpdate` with `process.hrtime`. The
+probe scripts were throwaway and are not committed.
