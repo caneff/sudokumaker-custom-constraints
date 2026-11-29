@@ -10,16 +10,6 @@
 // open and ask board by board. bundle-solve-lib.mjs's logicalSolveDocument
 // holds the step loop.
 
-import { createInterface } from 'readline'
-import { logicalSolveDocument } from './bundle-solve-lib.mjs'
+import { answerLines, logicalSolveDocument } from './bundle-solve-lib.mjs'
 
-for await (const line of createInterface({ input: process.stdin })) {
-  if (line.trim() === '') continue
-  let out
-  try {
-    out = await logicalSolveDocument(JSON.parse(line))
-  } catch (e) {
-    out = { error: e.message }
-  }
-  console.log(JSON.stringify(out))
-}
+await answerLines(doc => logicalSolveDocument(doc))

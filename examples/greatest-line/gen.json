@@ -285,13 +285,6 @@
  ],
  "rebuild": {
   "command": "uv run examples/greatest-line/generate.py --keep band --band 20000 80000 --seed 3072 --seeds 1 --lines 14 --out <file>",
-  "mode": "band",
-  "band": [
-   20000,
-   80000
-  ],
-  "lines": 14,
-  "seed": 3072,
   "pick": "the one candidate in <file>, without its count"
  }
 }

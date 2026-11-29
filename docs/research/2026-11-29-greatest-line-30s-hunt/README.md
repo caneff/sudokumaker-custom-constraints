@@ -2,7 +2,8 @@
 
 **Answer.** Seed **3072**, 14 lines, 10 givens, 38 281 branch points, solves in
 **29.0 s cold** and 24.2 s after-logical on the recorded app. Its board is `chosen-3072.json`; `candidates.json` holds it and eight other
-in-band boards. It is not swapped in for the shipped board (#1037 does that).
+in-band boards. Both files record the hunt's count, taken before #1019 (38 255
+for seed 3072); the count on the shipped component is in the hunt table below. It is not swapped in for the shipped board (#1037 does that).
 
 Read on 2026-11-29. App: recorded sudokumaker.app v2026.10.05-a3aef4c, "Find
 all", logical steps none (the app default), 3 reps, `just time-link`.
@@ -45,9 +46,14 @@ time (293 s) is not an app time and is not used.
 Fit: cold seconds = 0.1 s + k x branch points. The boards give k = 0.8 ms
 (Olive Garden, pre) to 1.2 ms (Quartet, post), so 30 s is about 24 000 to
 38 000 branch points, 15 s about 12 000 to 19 000 and 60 s about 48 000 to
-77 000. The band `generate.py` kept was 20 000 to 80 000. The fit rests on two
-boards above 1 s, extrapolated about 7 times, which is why the candidates were
-timed.
+77 000. The fit rests on two boards above 1 s, extrapolated about 7 times,
+which is why the candidates were timed.
+
+The hunt's band, 20 000 to 80 000, was set before Quartet's post-#1019 point
+existed, from a first fit on the four pre-#1019 boards alone: k = 0.7 ms (Olive
+Garden's 3.1 s, less the 0.1 s, over 4 139), which put 15 s at about 20 600 and
+60 s at about 82 600. The wider k above came later and would have allowed a
+lower edge near 12 000; no board between 12 000 and 20 000 was kept or timed.
 
 **Check against the three timed candidates** (after #1019): k = 0.70 ms
 (3306), 0.76 ms (3072), 0.96 ms (3112). All lie below the fit's range, so the
@@ -76,7 +82,7 @@ tuning the count.
 
 ## The hunt
 
-`generate.py --keep band --band 20000 80000 --seed 3000 --seeds 800 --lines 14`,
+`generate.py --keep band --band 20000 80000 --seed 3000 --seeds 800 --lines 14 --budget 2400 --out <file>`,
 one core, under `job-run`, 2026-11-29 20:51-21:27 UTC (36 min). Every
 candidate's line is in `hunt-progress.txt`: 800 seeds, 9 in band, 1 above it.
 Givens are carved to minimality and never added.

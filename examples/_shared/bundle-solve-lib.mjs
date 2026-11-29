@@ -8,6 +8,7 @@
 
 import { execFileSync } from 'child_process'
 import { join } from 'path'
+import { createInterface } from 'readline'
 import { loadBundle } from './bundle-load.mjs'
 
 const HERE = import.meta.dirname
@@ -259,4 +260,22 @@ function gridBufferToDigits (buffer, cellCount) {
   let out = ''
   for (let i = 0; i < cellCount; i++) out += String(buffer[i * 2])
   return out
+}
+
+// The stdin protocol of the solver scripts a generator keeps open
+// (bundle-logic.mjs, bundle-search-count.mjs): one decoded puzzle document per
+// stdin line, one JSON answer per line, in order, as soon as each is read. A
+// document `answer` throws on is answered `{ "error": "<message>" }` and the
+// run carries on.
+export async function answerLines (answer) {
+  for await (const line of createInterface({ input: process.stdin })) {
+    if (line.trim() === '') continue
+    let out
+    try {
+      out = await answer(JSON.parse(line))
+    } catch (e) {
+      out = { error: e.message }
+    }
+    console.log(JSON.stringify(out))
+  }
 }

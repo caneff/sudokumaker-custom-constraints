@@ -1,15 +1,21 @@
-# generate.py's two modes. Band mode rebuilds gen.json's board (seed 3072, the
-# flags gen.json's "rebuild" names) from the real board maker, with a stub
-# counter that answers in band; the real count, 38 281 branch points, takes
-# 56 s and is recorded in docs/research/2026-11-29-greatest-line-30s-hunt/README.md.
-# The default mode still makes a logic-finishing board from seed 173, without
-# comparing it to gen.json. Band mode, with a stubbed counter, keeps exactly the boards whose branch points fall in the band, edges
-# included, writes them to --out only, and refuses to run without one.
+# generate.py's two modes, and its search counter's refusals.
+#
+# - Band mode rebuilds gen.json's board from the command gen.json's "rebuild"
+#   key records, with the real board maker and a stub counter that answers in
+#   band. The real count, 38 281 branch points, takes 56 s; it is recorded in
+#   docs/research/2026-11-29-greatest-line-30s-hunt/README.md.
+# - The logic mode, with the app's real logical solver, still finds a board
+#   logic finishes at seed 173.
+# - Band mode, with a stubbed counter, keeps exactly the boards whose branch
+#   points fall in the band, edges included, and writes them to --out.
+# - Every mode refuses to run without --out.
+# - The real counter refuses an uncapped answer with other than one solution.
 
 import contextlib
 import io
 import json
 import pathlib
+import shlex
 import sys
 import tempfile
 
@@ -17,7 +23,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "_shared"))
 sys.path.insert(0, str(HERE))
 
-from generate import band_verdict, main, parse_args
+from generate import SearchCount, band_verdict, main, parse_args
 
 GEN = HERE / "gen.json"
 GRID = [
@@ -31,11 +37,6 @@ GRID = [
     "275689341",
     "863471295",
 ]
-
-
-class LogicAlwaysFinishes:
-    def finishes(self, lines, givens):
-        return True
 
 
 class CountsBySeed:
@@ -64,19 +65,15 @@ def run(argv, **collaborators):
     return out.getvalue()
 
 
-# Default mode: the real maker, seed 173, one seed: a board logic finishes, and
-# gen.json is where --out points when it is not given.
-assert parse_args([]).out == GEN
+# Logic mode: the real maker and the app's real logical solver, seed 173, one
+# seed: a board logic finishes.
 with tempfile.TemporaryDirectory() as tmp:
     out = pathlib.Path(tmp) / "board.json"
-    shown = run(
-        ["--seed", "173", "--seeds", "1", "--out", str(out)],
-        logic=LogicAlwaysFinishes(),
-    )
+    shown = run(["--seed", "173", "--seeds", "1", "--out", str(out)])
     board = json.loads(out.read_text())
     assert board["seed"] == 173 and len(board["clues"]) > 0, board
     assert "seed 173:" in shown and "logic finishes" in shown, shown
-print("default mode: seed 173 yields a board logic finishes")
+print("logic mode: seed 173 yields a board logic finishes")
 
 
 class AlwaysInBand:
@@ -84,30 +81,15 @@ class AlwaysInBand:
         return {"branchPoints": 38281, "solutions": 1, "capped": False}
 
 
-# gen.json rebuilds from its seed and the flags it records: the real maker,
-# band mode, a stub counter that keeps the board.
+# gen.json rebuilds from the command it records: the real maker, band mode, a
+# stub counter that keeps the board.
 gen = json.loads(GEN.read_text())
-rebuild = gen.pop("rebuild")
-assert rebuild["mode"] == "band" and rebuild["band"] == [20000, 80000]
+command = shlex.split(gen.pop("rebuild")["command"])
+assert command[:3] == ["uv", "run", "examples/greatest-line/generate.py"], command
 with tempfile.TemporaryDirectory() as tmp:
     out = pathlib.Path(tmp) / "band.json"
-    run(
-        [
-            "--keep",
-            "band",
-            "--band",
-            *map(str, rebuild["band"]),
-            "--seed",
-            str(rebuild["seed"]),
-            "--seeds",
-            "1",
-            "--lines",
-            str(rebuild["lines"]),
-            "--out",
-            str(out),
-        ],
-        counter=AlwaysInBand(),
-    )
+    argv = [str(out) if a == "<file>" else a for a in command[3:]]
+    run(argv, counter=AlwaysInBand())
     (made,) = json.loads(out.read_text())["candidates"]
     del made["branchPoints"]
     assert made == gen, "gen.json no longer rebuilds from its seed and flags"
@@ -156,9 +138,11 @@ with tempfile.TemporaryDirectory() as tmp:
     )
 print("band mode: keeps seeds 2, 3 and 6, edges included")
 
-# Band mode needs its own --out and a band; a band with no board exits non-zero
+# Every mode needs --out, band mode a band too; a band with no board exits non-zero
 # and writes nothing.
 for argv in (
+    [],
+    ["--seed", "173"],
     ["--keep", "band", "--out", "x"],
     ["--keep", "band", "--band", "1", "9"],
     ["--band", "1", "9"],
@@ -194,3 +178,22 @@ with tempfile.TemporaryDirectory() as tmp:
         raise AssertionError("an empty band exited zero")
     assert not out.exists()
 print("band mode: refusals ok")
+
+# The real counter: an uncapped search that finds two solutions is refused, not
+# read as a count. GRID with the four cells of a unique rectangle open (rows 0
+# and 1, columns 5 and 8: digits 3 and 8 crossed, two boxes) and no lines has
+# exactly two solutions.
+grid = {(r, c): int(GRID[r][c]) for r in range(9) for c in range(9)}
+rectangle = [(0, 5), (0, 8), (1, 5), (1, 8)]
+assert sorted(grid[cell] for cell in rectangle) == [3, 3, 8, 8]
+givens = {cell: v for cell, v in grid.items() if cell not in rectangle}
+counter = SearchCount(1000)
+try:
+    counter.count([], givens)
+except RuntimeError as e:
+    assert "found 2 solutions on a unique board" in str(e), e
+else:
+    raise AssertionError("a two-solution board was counted")
+finally:
+    counter.close()
+print("search counter: a two-solution board is refused")

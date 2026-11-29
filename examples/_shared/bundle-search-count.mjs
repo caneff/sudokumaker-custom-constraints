@@ -14,9 +14,8 @@
 // callers do. Branch points are a count of search states, so the answer is the
 // same on every run and every machine; a time cap would not be.
 
-import { createInterface } from 'readline'
 import { loadBundle } from './bundle-load.mjs'
-import { buildStartMessage } from './bundle-solve-lib.mjs'
+import { answerLines, buildStartMessage } from './bundle-solve-lib.mjs'
 
 // Thrown from inside `Solver.step` to stop the search at the cap.
 const CAP = Symbol('branch cap')
@@ -79,14 +78,5 @@ if (import.meta.main) {
     console.error('usage: bundle-search-count.mjs [max_branch_points > 0] < docs.jsonl')
     process.exit(2)
   }
-  for await (const line of createInterface({ input: process.stdin })) {
-    if (line.trim() === '') continue
-    let out
-    try {
-      out = await countSearch(JSON.parse(line), { maxBranchPoints: cap })
-    } catch (e) {
-      out = { error: e.message }
-    }
-    console.log(JSON.stringify(out))
-  }
+  await answerLines(doc => countSearch(doc, { maxBranchPoints: cap }))
 }

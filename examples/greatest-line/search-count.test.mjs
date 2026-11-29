@@ -30,7 +30,8 @@ const fixture = (board) => decodeLinkFile(join(HERE, `timing-fixture-${board}.tx
   assert.deepStrictEqual(capped, { branchPoints: 51, solutions: 0, capped: true })
 }
 
-// A cap above the board's count changes nothing.
+// A cap equal to the board's count changes nothing: the cap stops a search only
+// past it.
 {
   const roomy = await countSearch(fixture('greatest-line'), { maxBranchPoints: 6 })
   assert.deepStrictEqual(roomy, { branchPoints: 6, solutions: 1, capped: false })
@@ -38,6 +39,18 @@ const fixture = (board) => decodeLinkFile(join(HERE, `timing-fixture-${board}.tx
 
 // A board the solver rejects throws, never a silent zero.
 await assert.rejects(countSearch(fixture('eight-columns')), /rows 1-5 need 30 digits/)
+
+// A component that throws mid-search, which the bundle only logs, throws here
+// too, never a count; and console.error is the real one again afterwards.
+{
+  const doc = fixture('greatest-line')
+  const mine = doc.puzzle.constraints.find(c => c.definition?.name === 'Greatest Line')
+  const code = mine.definition.components.find(c => c.name === 'GreatestLineComponent')
+  code.code += '\nfunction validate () { throw new Error(\'component blew up\') }\n'
+  const before = console.error
+  await assert.rejects(countSearch(doc), /component blew up/)
+  assert.strictEqual(console.error, before, 'console.error left patched')
+}
 
 // The CLI: one document per stdin line, one JSON answer per line, the rejected
 // board answered with `error` and the run carrying on.
