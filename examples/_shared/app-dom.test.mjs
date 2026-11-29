@@ -4,7 +4,7 @@
 // Run: node examples/_shared/app-dom.test.mjs
 
 import assert from 'assert'
-import { solveLogically, readCells, readGrid, cellScreenPoint } from './app-dom.mjs'
+import { clearLogicSteps, solveLogically, readCells, readGrid, cellScreenPoint } from './app-dom.mjs'
 
 // A page whose DOM answers the queries solveLogically makes. `stopAt(n)`
 // says whether "Stop solving" shows at the n-th sample; the board is never read, as the stalled fillomino pass shows it is no signal.
@@ -79,6 +79,53 @@ await assert.rejects(solveLogically(endless, { now: endless.now }), /did not set
   // a 7-wide board whose last row and column are empty reads whole
   assert.deepStrictEqual(await readGrid(page, 7), ['4......', '..3..8.', '.......', '.......', '.......', '.......', '.......'])
   assert.deepStrictEqual(await cellScreenPoint(page, 1, 5), { x: 550, y: 150 })
+}
+
+// The solution finder's "Logical steps to try before brute-forcing" list
+// against a stub of the app's LogicStepSelector (#1026). As in the app, a
+// click emits the list minus that step computed from the last RENDERED list,
+// and the page renders the new list only on the next wait: two clicks in one
+// tick would put the first step back. `stuck` names a step whose click does
+// nothing.
+function stepPage (on, { stuck = null, selector = true, items = ['X-Wings', 'Y-Wings', 'Skyscrapers'] } = {}) {
+  let rendered = [...on]
+  let pending = null
+  const item = name => ({
+    classList: { contains: c => c === 'selected' && rendered.includes(name) },
+    querySelector: sel => sel === 'label span'
+      ? { textContent: ` ${name} ` }
+      : sel === 'label.clickable'
+        ? { click () { if (name !== stuck) pending = rendered.filter(n => n !== name) } }
+        : null
+  })
+  const doc = {
+    querySelector: sel => sel === '.LogicStepSelector' && selector
+      ? { querySelectorAll: s => (s === '.LogicStepItem' ? items.map(item) : []) }
+      : null
+  }
+  return {
+    rendered: () => rendered,
+    evaluate: async (fn, arg) => { globalThis.document = doc; return fn(arg) },
+    waitForTimeout: async () => { if (pending) { rendered = pending; pending = null } }
+  }
+}
+
+{
+  // The app default (nothing on) reads back as none and clicks nothing.
+  const empty = stepPage([])
+  assert.strictEqual(await clearLogicSteps(empty), 'none')
+
+  // Every step a player turned on is cleared, one per render.
+  const several = stepPage(['X-Wings', 'Y-Wings', 'Skyscrapers'])
+  assert.strictEqual(await clearLogicSteps(several), 'none')
+  assert.deepStrictEqual(several.rendered(), [])
+
+  // A step that will not clear, a missing list or an empty one fails loud:
+  // a run must never time a finder with a step on that nobody asked for.
+  await assert.rejects(clearLogicSteps(stepPage(['X-Wings', 'Y-Wings'], { stuck: 'Y-Wings' })),
+    /^Error: logic steps: still on after clearing: Y-Wings$/)
+  await assert.rejects(clearLogicSteps(stepPage([], { selector: false })), /^Error: logic steps: no-selector$/)
+  await assert.rejects(clearLogicSteps(stepPage([], { items: [] })), /^Error: logic steps: no-items$/)
 }
 
 console.log('app-dom.test.mjs: all seams pass')

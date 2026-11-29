@@ -267,6 +267,28 @@ if __name__ == "__main__":
             raise AssertionError("a finished rep with no version must raise")
     assert app_timing.combine_reps(B, [ok, ok, ok])["version"] == "v1"
 
+    # The finder's logical-steps setting (#1026): combine_reps carries the
+    # value its reps read.
+    assert (
+        app_timing.combine_reps(B, [{**ok, "logicSteps": "none"}] * R)["logicSteps"]
+        == "none"
+    )
+    # time_modes refuses a link with no setting read: the row would not say
+    # what the finder ran with.
+    # Both modes' worth of reps, so the refusal is what ends the run, not the
+    # fake running out.
+    with fake_solve({B: [(1000, {"logicSteps": None})] * (2 * R)}):
+        try:
+            app_timing.time_modes(
+                B, None, False, ("x", "x a"), functools.partial(build_row, "d")
+            )
+        except RuntimeError as e:
+            assert str(e) == (
+                f"app-solve.mjs could not read the logic-steps setting for {B}"
+            ), e
+        else:
+            raise AssertionError("a link with no logic-steps setting must raise")
+
     # build_row takes the busy note as build_link_row does: it follows the
     # verdict cell on every row shape, the verdict word unchanged.
     note = " (BUSY load 9.0 > 4)"
@@ -292,7 +314,7 @@ if __name__ == "__main__":
     assert [r[2] for r in rows] == [None, None]
     assert (
         rows[0][0]
-        == "| d | v2026.08.14-d47fc4b | x | 1000ms | — | — | BASELINE (BUSY load 27.7 > 16) |"
+        == "| d | v2026.08.14-d47fc4b, logic steps: none | x | 1000ms | — | — | BASELINE (BUSY load 27.7 > 16) |"
     )
     assert rows[1][0].endswith("| BASELINE (BUSY load 27.7 > 16) |"), rows[1][0]
 
@@ -388,5 +410,5 @@ if __name__ == "__main__":
     assert [r[1] for r in rows] == ["BASELINE", "BASELINE"]
     assert (
         rows[0][0]
-        == "| d | v2026.08.14-d47fc4b | x | refuted (no time) | — | — | BASELINE |"
+        == "| d | v2026.08.14-d47fc4b, logic steps: none | x | refuted (no time) | — | — | BASELINE |"
     )

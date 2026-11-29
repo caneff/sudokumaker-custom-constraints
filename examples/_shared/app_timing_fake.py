@@ -11,6 +11,8 @@ import pathlib
 import app_timing
 
 VERSION = "v2026.08.14-d47fc4b"
+# The finder's logical-steps setting the driver pinned and read back (#1026).
+LOGIC_STEPS = "none"
 
 
 @contextlib.contextmanager
@@ -19,7 +21,7 @@ def fake_solve(by_link):
     that link's next value from `by_link` ({name: [per-rep medians, in call
     order]}) as the driver's JSON line. One call is one rep. A median may be
     None (a timed-out rep) or `(median, extra)`: extra's fields (`loads`,
-    `busy`, `loadThreshold`) ride on that rep's JSON line. A call on a link
+    `busy`, `loadThreshold`, `logicSteps`) ride on that rep's JSON line. A call on a link
     with no value left fails loud. Yields the list of (link_name, ring_clues,
     after_logical) calls, so a case can assert on the arguments the caller
     derived as well as on the rows it built."""
@@ -39,6 +41,7 @@ def fake_solve(by_link):
         data = {
             "median": median,
             "version": VERSION,
+            "logicSteps": LOGIC_STEPS,
             "repsRun": reps,
             "repsTimedOut": 0,
             **extra,

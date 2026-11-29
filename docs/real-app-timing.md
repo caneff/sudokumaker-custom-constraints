@@ -78,8 +78,9 @@ the offline recording works.
 candidate link in-process (`link_swap.swap_build`, the call every
 `build_link.py --component` ends in), the committed link with the
 working-tree component and backend swapped in, times baseline and candidate 3 reps each in both modes (one rep per variant per round, the lead alternating), and prints one
-paste-ready row per mode (date, app version, board, both medians, ratio, and
-that row's PASS/FAIL at candidate <= 0.9x baseline) followed by the
+paste-ready row per mode (date, app version and logical-steps setting, board,
+both medians, ratio, and that row's PASS/FAIL at candidate <= 0.9x baseline;
+the second cell reads `v2026.10.05-abc, logic steps: none`) followed by the
 `two-row rule:` line. Byte-equal candidate code prints baseline-only rows.
 
 Two modules own that loop. `examples/_shared/app_timing.py` is the driver:
@@ -168,9 +169,21 @@ Before each run the driver turns **off** "Non-deterministic solve" (Solver
 settings → Solutions finder → Advanced settings). With it on, the same board
 swings 10×–20× run to run and the numbers are noise; off, the solver walks a
 fixed order and the timing is repeatable. The step fails loud if the toggle is
-missing, so a run never silently times a non-deterministic solve. Everything
-else stays at the app default — in the Solutions finder that is "singles only",
-every heavier technique off.
+missing, so a run never silently times a non-deterministic solve.
+
+In the same panel the driver pins "Logical steps to try before
+brute-forcing" to **empty**, the app default and what a player gets: naked
+and hidden singles only, every heavier technique off (#1026; Chris ruled
+empty, not all types, so rows stay comparable with every earlier timing).
+That list decides whether a hard board finishes at all: Olive Garden
+branched 222 202 times in 293 s with it empty and finished in 7.6 s with
+every type on (`docs/research/2026-11-29-app-search-vs-autostep/`). The
+driver clears any step that is on, reads the list back, and prints the
+setting on every row's version cell (`logic steps: none`) and on
+`app-solve.mjs`'s header line. It fails loud when the list cannot be found or
+a step stays on. Rows recorded before #1026 carry no such cell; they ran with
+the app default, which is empty in the recorded app v2026.10.05.
+Everything else stays at the app default.
 
 The link must make the solver **search**. A finished link stores the whole
 solution in its cells, so the solver only verifies a filled grid — fast, and
@@ -335,8 +348,8 @@ the method, not a running log.
   #326 absolute ceiling from one. Check with `uptime` before a run.
 - **Match the technique set.** The Solutions finder defaults to "singles only".
   Turning on the heavier techniques (X-Wings, by contradiction, …) makes a weak
-  component crawl for minutes on the same board. `app-solve.mjs` leaves the
-  defaults; compare like with like.
+  component crawl for minutes on the same board. `app-solve.mjs` pins the
+  list to empty and names it on each row; compare like with like.
 - **The icon name can drift.** The solver controls are unlabeled icons;
   `app-solve.mjs` addresses them by their `<svg class="Icon NAME">`
   (`ShowCandidates`). SudokuMaker is pre-release — if an icon name changes,
