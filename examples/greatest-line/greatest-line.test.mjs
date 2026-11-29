@@ -129,7 +129,8 @@ function houseWitness (m, cand) {
     assert.deepStrictEqual(line, groups[i].cells, `group ${i}: its cells are the line`)
     assert.deepStrictEqual([...mod.getAffectedCells(line, watch)].sort((a, b) => a - b), board, `group ${i}: watches the whole board`)
   })
-  const { args: [name, lines, watch, width] } = registered[2]
+  const { args: [name, lines, watch, width, lineComponents] } = registered[2]
+  assert.ok(lineComponents.length === 2 && lineComponents.every((c, i) => c === registered[i]), 'the grouped count gets the very line components main.js registered')
   assert.strictEqual(name, 'Greatest Line', 'the grouped count carries the constraint\'s name')
   assert.deepStrictEqual(lines, groups.map(g => g.cells), 'the grouped count gets every line')
   assert.deepStrictEqual([...mod.getAffectedCells(lines, watch)].sort((a, b) => a - b), board, 'the grouped count watches the whole board')
@@ -171,12 +172,19 @@ const transpose = c => (c % 9) * 9 + Math.floor(c / 9)
 // most 2 digits of 4 or more, and the band needs 18 of them from its 9 lines:
 // every line must deliver 2. With two cells of the first line held to 1-3 it
 // cannot, and the band refutes. Transposed, the left stack does the same.
+// With geometric caps alone (LIVE_CAPS off) the band is at equality and the
+// first line's filtered support is empty; live caps (#1019) count that line
+// at 1, so supply falls short first.
+const geometric = load('GreatestLineComponent.js', [], src => patchSource(src, /^const LIVE_CAPS = true$/m, 'const LIVE_CAPS = false'))
 {
   const band = Array.from({ length: 9 }, (_, c) => [c, 9 + c, 18 + c])
-  const p = grouped(mod, band, { 9: [1, 2, 3], 18: [1, 2, 3] }, BOXES)
-  assert.strictEqual(p.stopMessage(), 'boxes in rows 1-3 need 18 digits of 4 or more, and the Greatest Line at R1C1 cannot put its 2 there', 'the top band refutes')
-  const q = grouped(mod, band.map(line => line.map(transpose)), { 1: [1, 2, 3], 2: [1, 2, 3] }, BOXES)
-  assert.strictEqual(q.stopMessage(), 'boxes in columns 1-3 need 18 digits of 4 or more, and the Greatest Line at R1C1 cannot put its 2 there', 'the left stack refutes')
+  const pinBand = { 9: [1, 2, 3], 18: [1, 2, 3] }
+  const pinStack = { 1: [1, 2, 3], 2: [1, 2, 3] }
+  const stack = band.map(line => line.map(transpose))
+  assert.strictEqual(grouped(geometric, band, pinBand, BOXES).stopMessage(), 'boxes in rows 1-3 need 18 digits of 4 or more, and the Greatest Line at R1C1 cannot put its 2 there', 'the top band refutes')
+  assert.strictEqual(grouped(geometric, stack, pinStack, BOXES).stopMessage(), 'boxes in columns 1-3 need 18 digits of 4 or more, and the Greatest Line at R1C1 cannot put its 2 there', 'the left stack refutes')
+  assert.strictEqual(grouped(mod, band, pinBand, BOXES).stopMessage(), 'boxes in rows 1-3 need 18 digits of 4 or more; the lines and free cells can hold at most 17', 'live caps: the top band refutes on supply')
+  assert.strictEqual(grouped(mod, stack, pinStack, BOXES).stopMessage(), 'boxes in columns 1-3 need 18 digits of 4 or more; the lines and free cells can hold at most 17', 'live caps: the left stack refutes on supply')
 }
 // The equality case. The same lines with column 8's moved to rows 6-9: rows
 // 1-4 still need 24 digits of 4 or more, and the 7 lines left there supply 14
@@ -196,6 +204,21 @@ const transpose = c => (c % 9) * 9 + Math.floor(c / 9)
   for (const c of [18, 27]) {
     assert.deepStrictEqual([...q._cand.get(c)].sort((a, b) => a - b), [4, 5, 6, 7, 8, 9], `line cell ${c} must hold 4 or more`)
   }
+}
+// Live caps (#1019). The same lines on a board of rows and columns only, free
+// cell 8 left open, and three cells of column 1's line (0, 9, 18) held to
+// 1-3. Only cell 27 can still hold 4 or more, so the line supplies 1, not its
+// geometric 2: rows 1-4 have 24 sources for 24 digits, the spare gone, and
+// every free cell of rows 1-4 that can reach 4 must, cell 8 among them. With
+// geometric caps alone the spare stands and cell 8 keeps 1-9. (With the boxes
+// declared, boxes 1 and 4 need 12 such digits and refute the state.)
+{
+  const lines = [...EIGHT.slice(0, 7), [45, 54, 63, 72].map(c => c + 7)]
+  const p = grouped(mod, lines, { 0: [1, 2, 3], 9: [1, 2, 3], 18: [1, 2, 3] }, [...ROWS, ...COLS])
+  assert.strictEqual(p.stopMessage(), null, 'the board stands')
+  assert.deepStrictEqual([...p._cand.get(8)].sort((a, b) => a - b), [4, 5, 6, 7, 8, 9], 'live caps: free cell 8 must hold 4 or more')
+  const q = grouped(geometric, lines, { 0: [1, 2, 3], 9: [1, 2, 3], 18: [1, 2, 3] }, [...ROWS, ...COLS])
+  assert.strictEqual(q._cand.get(8).size, 9, 'geometric caps: free cell 8 keeps every digit')
 }
 
 console.log('PASS')
