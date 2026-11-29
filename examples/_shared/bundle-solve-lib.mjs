@@ -141,10 +141,10 @@ function loadWorker () {
   return { onmessage, drain, ...exposed }
 }
 
-// Runs a decoded puzzle document through the real solver: a "start" message,
-// then "findAll" (bundle.claude.js:11578 handleFindAllMessage), and returns
-// every solution found plus the wall-clock time of the whole run.
-export async function solveDocument (doc) {
+// Starts the real solver on a decoded puzzle document and hands the started
+// worker to `run`, under the error trap below; resolves to what `run`
+// returns. Throws when the solver rejects the initial grid.
+async function withStartedWorker (doc, run) {
   const worker = loadWorker()
   const start = buildStartMessage(doc, { stepTypes: Object.values(worker.LogicStepType) })
 
@@ -156,19 +156,16 @@ export async function solveDocument (doc) {
   // broken constraint would silently score every puzzle as "no solutions"
   // instead of failing loud. So `console.error` is made to throw for the
   // duration of the run, restored after. This is a process-global patch, so
-  // two overlapping `solveDocument` calls in the same process are not safe;
-  // fine for this CLI's one-run-at-a-time use, not for a worker pool.
+  // two overlapping runs in the same process are not safe; fine for these
+  // CLIs' one-run-at-a-time use, not for a worker pool.
   const realConsoleError = console.error
   console.error = (error) => { throw error instanceof Error ? error : new Error(String(error)) }
-
-  const t0 = process.hrtime.bigint()
   try {
     // Awaited directly, not through onmessage's fire-and-forget dispatch --
     // see loadWorker's comment: handleStartMessage is `async` with no
     // internal `await`, so a thrown error only surfaces this way.
     await worker.handleStartMessage(start)
-    const initMessages = worker.drain()
-    const init = initMessages.find(m => m.type === 'init')
+    const init = worker.drain().find(m => m.type === 'init')
     if (!init) throw new Error('no init message from the bundle')
     // Success and failure are told apart by which fields are present, not by
     // `changed` (bundle.claude.js:11518-11537): success always posts
@@ -177,22 +174,63 @@ export async function solveDocument (doc) {
     // `error` can itself be `undefined` (`createFailedResultForCell` builds
     // a failed result with no message, bundle-api-reference.md:3659-3663).
     // Keying on `sudoku`'s absence catches that case instead of letting a
-    // message-less failure through to a silent zero-solutions `findAll`.
+    // message-less failure through to a silent zero-solutions run.
     if (!('sudoku' in init)) {
       throw new Error(`solver rejected the initial grid: ${init.error ?? '(no message)'}`)
     }
+    return run(worker)
+  } finally {
+    console.error = realConsoleError
+  }
+}
 
+// Runs a decoded puzzle document through the real solver: a "start" message,
+// then "findAll" (bundle.claude.js:11578 handleFindAllMessage), and returns
+// every solution found plus the wall-clock time of the whole run.
+export async function solveDocument (doc) {
+  const t0 = process.hrtime.bigint()
+  return withStartedWorker(doc, worker => {
     worker.onmessage({ data: { type: 'findAll' } })
     const updates = worker.drain()
     const ms = Number(process.hrtime.bigint() - t0) / 1e6
-
     const solutions = updates
       .filter(m => m.type === 'update' && m.sudokuData)
       .map(m => gridBufferToDigits(m.sudokuData, doc.puzzle.width * doc.puzzle.height))
     return { solutions, ms }
-  } finally {
-    console.error = realConsoleError
-  }
+  })
+}
+
+// The most single steps one logical solve may take: each step places a digit
+// or removes candidates, so a board that needs more has gone wrong.
+const MAX_LOGIC_STEPS = 100000
+
+// Runs the app's logical solver to its fixpoint -- what the AutoStep button
+// does: "step" messages (bundle.claude.js:11539 handleStepMessage, one
+// `Solver.step` each, never a guess) until one changes nothing. Every logic
+// step type is on, the app's own default for its logical solver (its
+// `logicalSolverSettings`, read from the recorded app's main bundle); the
+// bundle filters a custom document's list itself. Returns `{ grid, solved }`:
+// the grid as a digit string with '.' for a cell logic left open, and whether
+// every cell holds a digit. Throws when a step reports a broken board.
+export async function logicalSolveDocument (doc) {
+  const cellCount = doc.puzzle.width * doc.puzzle.height
+  return withStartedWorker(doc, worker => {
+    let last = null
+    for (let steps = 0; ; steps++) {
+      if (steps === MAX_LOGIC_STEPS) throw new Error(`logic did not settle in ${MAX_LOGIC_STEPS} steps`)
+      worker.onmessage({ data: { type: 'step' } })
+      const update = worker.drain().find(m => m.type === 'update')
+      if (!update) throw new Error('no update message from a logic step')
+      if (!update.valid) throw new Error(`a logic step broke the board: ${update.error ?? '(no message)'}`)
+      if (update.sudokuData) last = update.sudokuData
+      if (!update.changed) break
+    }
+    let grid = ''
+    for (let i = 0; i < cellCount; i++) {
+      grid += last[i * 2] === EMPTY_VALUE ? '.' : String(last[i * 2])
+    }
+    return { grid, solved: !grid.includes('.') }
+  })
 }
 
 // A solved grid's two-word buffer, read back as a plain digit string (one
