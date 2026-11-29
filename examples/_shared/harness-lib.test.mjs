@@ -13,6 +13,19 @@ import {
 
 const { rnd } = makeRng()
 
+// makeRng: no value repeats in the first 50000 draws of seed 1018. A multiply
+// that drops the product's low bits repeats there at draw 15720 a value from
+// draw 5254, so this bound catches the short cycle (#1028).
+{
+  const { rnd } = makeRng(1018)
+  const seen = new Set()
+  for (let i = 0; i < 50000; i++) {
+    const v = rnd()
+    assert.ok(!seen.has(v), `makeRng(1018) repeated a value at draw ${i}`)
+    seen.add(v)
+  }
+}
+
 // bare: any length, digits in range, repeats possible (forced by pigeonhole)
 {
   const line = makeLine(rnd, 'bare', 20, 3)
@@ -111,7 +124,7 @@ const { rnd } = makeRng()
   const a = [1, 2, 3, 4, 5, 6, 7, 8]
   assert.strictEqual(shuffle(rnd, a), a, 'shuffles in place')
   assert.deepStrictEqual([...a].sort(), [1, 2, 3, 4, 5, 6, 7, 8])
-  assert.deepStrictEqual(a, [4, 3, 1, 7, 6, 8, 2, 5], 'the seed-3 permutation')
+  assert.deepStrictEqual(a, [4, 1, 8, 3, 6, 7, 2, 5], 'the seed-3 permutation')
 }
 
 // total: the candidate count of a puzzle
