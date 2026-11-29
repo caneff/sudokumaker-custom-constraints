@@ -83,4 +83,29 @@ assert.deepStrictEqual(witness(fallback), [3, 4, 5, 6, 7, 8, 9], 'the min/max ch
   assert.deepStrictEqual([...p._cand.get(0)].sort((a, b) => a - b), [3, 4, 5, 6, 7, 8, 9], 'a bare line may repeat 1')
 }
 
+// The house witness (#1007). Row 0..8 is a full house; the line 0,1,2 sits in
+// it. Cells 1 and 2 hold 1-4, so cell 0 is the line's one high digit (5-9).
+// The row needs all five high digits, so cells 3..8 hold the other four.
+// Cells 7 and 8 hold only 3 or 4, which leaves exactly cells 3..6 to take
+// them: each loses 1-4.
+function houseWitness (m, cand) {
+  const row = [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  const truth = { 0: 9, 1: 1, 2: 2, 3: 5, 4: 6, 5: 7, 6: 8, 7: 3, 8: 4 }
+  const p = makePuzzle(truth, c => cand[c] ?? [1, 2, 3, 4, 5, 6, 7, 8, 9], { houses: [row] })
+  const inst = construct(m, 'greatest-line', [0, 1, 2], row)
+  fixpoint(m, inst, p)
+  return p
+}
+{
+  const cand = { 1: [1, 2, 3, 4], 2: [1, 2, 3, 4], 7: [3, 4], 8: [3, 4] }
+  const p = houseWitness(mod, cand)
+  for (const c of [3, 4, 5, 6]) {
+    assert.deepStrictEqual([...p._cand.get(c)].sort((a, b) => a - b), [5, 6, 7, 8, 9], `cell ${c} must be high`)
+  }
+  assert.ok(!p.isDead(), 'the witness board is live')
+  // One fewer cell able to go high: the row cannot hold its five high digits.
+  const dead = houseWitness(mod, { ...cand, 6: [1, 2, 3, 4] })
+  assert.ok(dead.isDead(), 'three free cells for four high digits fails the branch')
+}
+
 console.log('PASS')

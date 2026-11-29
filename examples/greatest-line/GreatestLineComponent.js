@@ -15,8 +15,11 @@
 // fillings. The measurement behind the number is in OPTIMIZATION_LOG.md.
 const ENUMERATE_MAX_CELLS = 8
 
-function getAffectedCells (line) {
-  return line
+// `watch` is every cell whose change should rerun `update`: main.js passes the
+// whole board, since the houses the line enters are read only at solve time
+// (gotcha 6) and `cellIds` is fixed when the component is built.
+function getAffectedCells (line, watch = line) {
+  return [...new Set([...line, ...watch])]
 }
 
 function setParams (instance, line) {
@@ -55,7 +58,8 @@ function seenMasks (instance, puzzle) {
   return sees
 }
 
-// Exact support: `keep[i]` gets every digit some legal filling puts in cell i.
+// Exact support: `keep[i]` gets every digit some legal filling puts in cell i,
+// and `asG[i]` every digit some legal filling puts there as the greatest cell.
 // For each G and its value v, the other cells are filled in line order. A new
 // value x keeps the top two of the others below v exactly when
 // x <= v - 1 - (the largest other value placed so far): if x is the new
@@ -74,6 +78,7 @@ function seenMasks (instance, puzzle) {
 function enumerateSupport (instance, cand, sees, lo) {
   const n = cand.length
   const keep = cand.map(() => 0)
+  const asG = cand.map(() => 0)
   for (let g = 0; g < n; g++) {
     const others = []
     for (let i = 0; i < n; i++) if (i !== g) others.push(i)
@@ -109,10 +114,13 @@ function enumerateSupport (instance, cand, sees, lo) {
         memo.set(key, ok)
         return ok
       }
-      if (descend(0, -1)) keep[g] |= 1 << v
+      if (descend(0, -1)) {
+        keep[g] |= 1 << v
+        asG[g] |= 1 << v
+      }
     }
   }
-  return keep
+  return { keep, asG }
 }
 
 // The two largest of a list of numbers, summed; the list has at least two.
@@ -150,7 +158,78 @@ function boundSupport (cand) {
       if (ok) keep[i] |= 1 << d
     }
   }
-  return keep
+  // Any kept digit may be G's: an over-count the house step can only weaken on.
+  return { keep, asG: keep }
+}
+
+// The full houses the line enters, as { pos, rest }: the line positions inside
+// the house and the house's cells off the line. Read from `update`, where
+// every house is registered (gotcha 6), and latched like `seenMasks`. A
+// HouseComponent holds every digit exactly once (bundle-api-reference § House);
+// one of any other size is not a full house and is skipped.
+function lineHouses (instance, puzzle, digitCount) {
+  if (instance.houses) return instance.houses
+  const at = new Map(instance.line.map((cell, i) => [cell, i]))
+  const houses = []
+  for (const house of puzzle.state.getHouseComponents()) {
+    const cells = house.cellIds
+    if (cells.length !== digitCount) continue
+    let pos = 0
+    const rest = []
+    for (const cell of cells) {
+      if (at.has(cell)) pos |= 1 << at.get(cell)
+      else rest.push(cell)
+    }
+    if (pos !== 0) houses.push({ pos, rest })
+  }
+  instance.houses = houses
+  return houses
+}
+
+function bitCount (mask) {
+  let n = 0
+  for (; mask !== 0; mask &= mask - 1) n++
+  return n
+}
+
+// The house high-digit step. A digit is high when twice it reaches the top
+// digit. Two non-G cells sum below G, at most the top digit, so at most one
+// non-G cell is high, and the line holds at most two high digits: G and one
+// other. In a full house the line's cells there hold at most
+//   k = min(the cells there that can be high, 1 + (some cell there can be a
+//       high G)),
+// read off the line's support. The house holds every high digit once, so its
+// cells off the line hold at least (high digits) - k of them; when exactly
+// that many can, each must be high. Sound: the true filling is legal, so its
+// line cells in the house hold at most k high digits, and the true high
+// digits off the line sit in cells that can take them.
+function * houseHighDigits (houses, line, keep, asG, puzzle, lo, hi) {
+  let high = 0
+  for (let d = lo; d <= hi; d++) if (2 * d >= hi) high |= 1 << d
+  const need = bitCount(high)
+  for (const { pos, rest } of houses) {
+    let canHigh = 0
+    let gHigh = false
+    for (let m = pos; m !== 0; m &= m - 1) {
+      const i = lowBit(m)
+      if (keep[i] & high) canHigh++
+      if (asG[i] & high) gHigh = true
+    }
+    const k = Math.min(canHigh, gHigh ? 2 : 1)
+    const free = rest.filter(cell => puzzle.getCandidatesBitMask(cell) & high)
+    if (free.length < need - k) {
+      yield puzzle.stop(`${helpers.naming.getCageName('Greatest Line', line)} leaves a house short of high digits`)
+      return
+    }
+    if (free.length > need - k) continue
+    for (const cell of free) {
+      const low = puzzle.getCandidatesBitMask(cell) & ~high
+      if (low === 0) continue
+      const drop = []
+      for (let m = low; m !== 0; m &= m - 1) drop.push(lowBit(m))
+      yield puzzle.removeCandidatesFromCell(SudokuDigitSet.from(drop), cell)
+    }
+  }
 }
 
 function * update (instance, puzzle) {
@@ -159,9 +238,17 @@ function * update (instance, puzzle) {
   const cand = line.map(cell => puzzle.getCandidatesBitMask(cell))
   // A cell with no candidates means the board has already failed.
   if (cand.some(mask => mask === 0)) return
-  const keep = line.length > ENUMERATE_MAX_CELLS
-    ? boundSupport(cand)
-    : enumerateSupport(instance, cand, seenMasks(instance, puzzle), helpers.digits.minDigit)
+  const { minDigit: lo, maxDigit: hi } = helpers.digits
+  // The support depends only on the line's candidates, and `update` now wakes
+  // on any cell of the board: reuse the last answer while they stand.
+  const key = cand.join()
+  if (instance.supportKey !== key) {
+    instance.support = line.length > ENUMERATE_MAX_CELLS
+      ? boundSupport(cand)
+      : enumerateSupport(instance, cand, seenMasks(instance, puzzle), lo)
+    instance.supportKey = key
+  }
+  const { keep, asG } = instance.support
   if (keep.every(mask => mask === 0)) {
     yield puzzle.stop(`${helpers.naming.getCageName('Greatest Line', line)} has no legal filling`)
     return
@@ -171,6 +258,7 @@ function * update (instance, puzzle) {
     for (let m = cand[i] & ~keep[i]; m !== 0; m &= m - 1) drop.push(lowBit(m))
     if (drop.length > 0) yield puzzle.removeCandidatesFromCell(SudokuDigitSet.from(drop), line[i])
   }
+  yield * houseHighDigits(lineHouses(instance, puzzle, hi - lo + 1), line, keep, asG, puzzle, lo, hi)
 }
 
 function validate (instance, puzzle) {

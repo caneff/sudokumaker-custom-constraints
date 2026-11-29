@@ -307,6 +307,12 @@ export function makePuzzleApi (getSet, { houses = [] } = {}) {
     getCandidatesBitMask: c => { let m = 0; for (const d of getSet(c)) m |= 1 << d; return m },
     getCellsAreFilled: cs => cs.every(c => getSet(c).size === 1),
     getCellsCanHaveRepeats: cs => !houseSets.some(h => cs.every(c => h.has(c))),
+    // The solver view's `state` (bundle.claude.js:9222), for the one read a
+    // component makes off it: the registered HouseComponents, each with its
+    // `cellIds`. The app registers a region as a HouseComponent only when it
+    // holds as many cells as there are digits, so a component keeps only
+    // houses of that size; every declared house is offered here.
+    state: { getHouseComponents: () => new Set(houses.map(h => ({ cellIds: h.slice() }))) },
     removeCandidateFromCell: (d, c) => remove(1 << d, [c]),
     removeCandidatesFromCell: (s, c) => remove(maskOf(s, 'removeCandidatesFromCell'), [c]),
     removeCandidatesFromCells: (s, cs) => remove(maskOf(s, 'removeCandidatesFromCells'), cs),
