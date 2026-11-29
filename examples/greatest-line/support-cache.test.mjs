@@ -31,15 +31,12 @@ const HOUSES = [[0, 1, 2]]
 // A pool of distinct states, each cell's candidates keeping a legal line's
 // digit, so most states have a filling and the enumeration has work to do.
 // The house may repeat a digit: a dead state is compared like a live one.
-// Each state is a list of candidate lists, one per cell. Each draw has its own
-// seed: one makeRng stream repeats after a few hundred states, too few to fill
-// the cache (#1028).
+// Each state is a list of candidate lists, one per cell.
 function statePool (size, lo, hi) {
   const pool = new Map()
   for (let tries = 0; pool.size < size; tries++) {
     assert.ok(tries < 100 * size, `only ${pool.size} distinct states of ${size} drawn`)
-    const draw = makeRng(1018 + 7919 * tries).rnd
-    const state = legalLine(draw, N, lo, hi).map(d => randomCandidates(draw, lo, hi, d).sort((a, b) => a - b))
+    const state = legalLine(rnd, N, lo, hi).map(d => randomCandidates(rnd, lo, hi, d).sort((a, b) => a - b))
     pool.set(JSON.stringify(state), state)
   }
   return [...pool.values()]
