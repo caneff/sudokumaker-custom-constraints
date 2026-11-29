@@ -56,12 +56,16 @@ does. Only `{ changed: false, valid: true }`, with no `deductionResults` key,
 reaches the branch. The probe confirms it: the quiet all-steps run returned
 146 empty-array results and branched zero times.
 
-The verbose flag still changes how strong the logic is. In verbose mode,
-by-contradiction tests each trial with every naked single
-(`verboseNakedSingleCheck`, 2335 and 2348; see `bundle-solve-lib.mjs`
-`logicalSolveDocument`). Components can also read it through
-`getSolverEnvironment()`. `GreatestLineComponent.js` does not, so on this
-board it changes no component deduction.
+The verbose flag still changes what the built-in components check.
+`HouseComponent.validate` looks for naked subsets among a house's cells only
+when verbose is on (3118-3128). `DifferentDigitsComponent.validateDuringSolve`
+returns the flag (3171). `setValueAtCell` stops at the first failure only when
+verbose is off (8882, 8892). Olive Garden has house components, so the two
+modes do not run identical logic on it. By-contradiction itself is not the
+difference: its trial check applies the same naked singles either way
+(`verboseNakedSingleCheck` 2348, `optimizedNakedSingleCheck` 2338). Custom
+components can read the flag through `getSolverEnvironment()`;
+`GreatestLineComponent.js` does not.
 
 ## Confirmed in Node
 
@@ -84,7 +88,7 @@ clones a state per trial, so the logic-only rows count trials, not branches.
 The default row is the app's cold search. Its 293 s in Node sits at the
 driver's 300 s wait, which the browser misses on every rep. The all-steps
 quiet row finishes in 7.6 s without one branch. By-contradiction carries the
-difference: without it, the other twelve step types still branch.
+difference: without it, the other thirteen step types still branch.
 
 ```
 node docs/research/2026-11-29-app-search-vs-autostep/probe.mjs <link_file> <config> [cap_seconds]

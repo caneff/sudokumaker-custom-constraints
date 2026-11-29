@@ -11,21 +11,23 @@
 import { loadBundle } from '../../../examples/_shared/bundle-load.mjs'
 import { decodeLinkFile, buildStartMessage } from '../../../examples/_shared/bundle-solve-lib.mjs'
 
-// stepTypes: `null` means every LogicStepType the bundle defines.
+// stepTypes: picks the list sent, from every LogicStepType the bundle
+// defines and the by-contradiction type's name.
+const every = (all) => all
 const CONFIGS = {
   // "Find all solutions and valid candidates" with the app's default
   // solverSettings: strategy.stepTypes [] (main-IgwNn95P.js `Xl` getDefault),
   // and the s6 finder passes verboseSolving false.
-  'find-all-default': { stepTypes: [], verbose: false, mode: 'search' },
+  'find-all-default': { stepTypes: () => [], verbose: false, mode: 'search' },
   // The same search with every step type on, quiet as the finder runs it.
-  'find-all-all-steps': { stepTypes: null, verbose: false, mode: 'search' },
+  'find-all-all-steps': { stepTypes: every, verbose: false, mode: 'search' },
   // The same search with every step type on and verbose on, as AutoStep runs.
-  'find-all-all-steps-verbose': { stepTypes: null, verbose: true, mode: 'search' },
+  'find-all-all-steps-verbose': { stepTypes: every, verbose: true, mode: 'search' },
   // Every step type but by-contradiction, quiet.
-  'find-all-no-contradiction': { stepTypes: 'no-bc', verbose: false, mode: 'search' },
+  'find-all-no-contradiction': { stepTypes: (all, bc) => all.filter(t => t !== bc), verbose: false, mode: 'search' },
   // AutoStep: "step" messages until one changes nothing, every step type on,
   // verbose (the Mp logical solver passes verboseSolving true).
-  autostep: { stepTypes: null, verbose: true, mode: 'autostep' }
+  autostep: { stepTypes: every, verbose: true, mode: 'autostep' }
 }
 
 const [linkFile, configName, capArg] = process.argv.slice(2)
@@ -34,19 +36,19 @@ if (!linkFile || !config) {
   console.error(`usage: probe.mjs <link_file> <${Object.keys(CONFIGS).join('|')}> [cap_seconds]`)
   process.exit(2)
 }
-const capMs = Number(capArg ?? 120) * 1000
+const capSeconds = Number(capArg ?? 120)
+if (!(capSeconds > 0)) {
+  console.error(`cap_seconds must be a positive number, got ${capArg}`)
+  process.exit(2)
+}
+const capMs = capSeconds * 1000
 
 const doc = decodeLinkFile(linkFile)
 const { onmessage, drain, exposed, nodes } = loadBundle({
   expose: ['handleStartMessage', 'LogicStepType', 'Solver'],
   countNodes: true
 })
-const allTypes = Object.values(exposed.LogicStepType)
-const stepTypes = config.stepTypes === null
-  ? allTypes
-  : config.stepTypes === 'no-bc'
-    ? allTypes.filter(t => t !== exposed.LogicStepType.ByContradiction)
-    : config.stepTypes
+const stepTypes = config.stepTypes(Object.values(exposed.LogicStepType), exposed.LogicStepType.ByContradiction)
 
 // Count every Solver.step call and the branch points findSolutions reaches:
 // a step that returns no deductionResults on an unsolved valid state is
@@ -58,7 +60,7 @@ const realStep = exposed.Solver.prototype.step
 exposed.Solver.prototype.step = function () {
   steps++
   const r = realStep.call(this)
-  if (r.valid && !r.deductionResults && !this.state.isSolved()) branchPoints++
+  if (config.mode === 'search' && r.valid && !r.deductionResults && !this.state.isSolved()) branchPoints++
   if (Array.isArray(r.deductionResults) && r.deductionResults.length === 0) emptyArrayProgress++
   if (performance.now() - t0 > capMs) throw new Error('cap')
   return r
@@ -86,12 +88,12 @@ try {
     onmessage({ data: { type: 'findNext' } })
     if (drain().some(m => m.sudokuData)) { solutions++; firstSolutionMs = Math.round(performance.now() - t0) }
     onmessage({ data: { type: 'findAll' } })
-    solutions += drain().filter(m => m.sudokuData).length
   } else {
     let last
     for (;;) {
       onmessage({ data: { type: 'step' } })
       const u = drain().find(m => m.type === 'update')
+      if (!u) throw new Error('no update message from a logic step')
       if (!u.valid) throw new Error(`step broke the board: ${u.error}`)
       if (u.sudokuData) last = u.sudokuData
       if (!u.changed) break
@@ -101,12 +103,16 @@ try {
   }
 } catch (e) {
   if (e.message !== 'cap') throw e
-  outcome = `capped at ${capMs / 1000}s`
+  outcome = `capped at ${capSeconds}s`
 }
+// Solutions findAll posted before the cap stopped it are still queued.
+if (config.mode === 'search') solutions += drain().filter(m => m.sudokuData).length
 
 console.log(JSON.stringify({
   config: configName,
-  stepTypes: stepTypes.length,
+  // Step types sent; a "custom" board's worker keeps only nine of them
+  // (CustomLogicStepsGenerator, bundle.claude.js:4841).
+  stepTypesSent: stepTypes.length,
   verbose: config.verbose,
   outcome,
   ms: Math.round(performance.now() - t0),
