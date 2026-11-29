@@ -510,7 +510,7 @@ With scattered groups its search ends. 2026-11-29.
 | Quartet | scattered groups | 825,214 | 5,925 | 83.3% | 91.4% | 97.3% | 99.2% | 99.3% | 99.3% |
 
 At 1024 the map equals the unbounded one on every fixture, and it gains
-0.9-36.6 points over the last-per-t cache. An entry holds the same `{ keep, asG }`
+0.2-36.6 points over the last-per-t cache. An entry holds the same `{ keep, asG }`
 support as a line-cache entry (200-340 bytes, #1018's measure) plus a key a
 few characters longer. The map was not timed alone: it ships inside each
 form's candidate links above.
