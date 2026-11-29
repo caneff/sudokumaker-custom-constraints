@@ -11,7 +11,7 @@ component checks nothing else. Spec: #1002.
 
 The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
 
-https://sudokumaker.app/p/j7FFG86rdg
+https://sudokumaker.app/p/pPRF6WnfdD
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from. The
 four LMD timing fixtures are under `## Timing`.
@@ -77,6 +77,37 @@ range comes from `helpers.digits`.
   `main.js` has every component watch the whole board, and the line's
   support is cached on its candidates. Timing and why it shipped:
   `OPTIMIZATION_LOG.md` (#1007).
+- **Grouped count (#1014).** One more component of the same segment,
+  registered once by `main.js` after the lines with every line and the
+  board's width, counts high digits across several houses at once. For a
+  threshold t and a group of h full houses, the group needs h x (digits t and
+  up) cells of t or more. Each line supplies at most its cap there, the most
+  of its cells in the group that can hold t or more at once in a legal
+  filling, counted once however many of the group's houses it crosses; each
+  cell on no line supplies 1 while it can still reach t. Supply below demand
+  stops the branch with a message naming the group, for example "rows 1-5
+  need 30 digits of 4 or more; the lines and free cells can hold at most 29".
+  Supply equal to demand makes every source deliver its most: a free cell
+  loses its digits below t, and a line keeps only the fillings that put its
+  cap there.
+  - *Groups.* Full houses come from the solver's seen-cell queries: a set of
+    as many cells as there are digits, every two of which see each other.
+    Every run of consecutive row houses and of column houses is a group. Box
+    bands and stacks are groups too, built from the box regions, and skipped
+    where a run of rows or columns covers the same cells. A board with
+    irregular regions checks single regions instead of bands and stacks
+    (its row and column runs stay). A house smaller than the
+    digit range never counts, and a board with no full house gives the step
+    nothing to do.
+  - *Caps.* Computed once from each line's geometry and the digit range:
+    one search per line finds, for each t, the maximal sets of its cells that
+    reach t together (with G at the top digit, which never lowers a count),
+    and each group reads its cap off them. A line past the enumeration
+    cutoff gets a cheap bound instead: every cell, or at most 2 when 2t
+    reaches the top digit.
+  - *Skip.* The component hashes every cell's candidates and skips a call
+    whose hash matches the last sweep that changed nothing.
+  - Timing and why: `## Timing` below and `OPTIMIZATION_LOG.md`.
 - **`validate`.** A full line is valid when some cell beats the sum of the two
   largest other cells.
 - A group of fewer than 3 cells is an authoring slip: the component logs a
@@ -89,11 +120,12 @@ range comes from `helpers.digits`.
 |---|---|
 | `GreatestLineComponent.js` | The component: the paste target. |
 | `fixture.mjs` | The rule on a full line, written from the rules text, and a random legal line, for the harnesses. |
-| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), and the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three). |
-| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. |
+| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three), `main.js`'s registrations, and the grouped count: eight columns refuted on rows 1-5 and, transposed, on columns 1-5; a box band and a box stack refuting on a board of boxes alone; and at equality free cells and a line's cells forced to 4 or more. |
+| `eight-columns.test.mjs` | Eight columns through the solver bundle's logical steps with the tree's code: the initial grid is rejected with the grouped count's message; and a board with no houses, whose geometric rows a row check would refute, is refuted by nothing and solves as it does without the grouped count. |
+| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. The grouped count: its caps against brute force, and whole boards (generated grids of 3x3, 2x3 and 2x2 boxes, regular and irregular, with column lines as on eight columns or king-move paths; boards with only regions, with no house, and with houses smaller than the digit range; a 1-16 board; the long-line path, with the enumeration cutoff patched to 3 cells; partial states of the shipped board and the four LMD fixtures). |
 | `update-strength.test.mjs` | The never-weaker fuzz against `.golden/GreatestLineComponent.floor.js`, the first version frozen. |
 | `OPTIMIZATION_LOG.md` | Every speed attempt, and the cutoff measurements. |
-| `main.js` | Registers one component per drawn group. |
+| `main.js` | Registers one component per drawn group, then the grouped count. |
 | `line_model.py` | The rule as a CP-SAT model: the rule's one home on the Python side. |
 | `line_model.test.py` | The model against hand-built legal and rule-breaking lines, and a random sweep against the rule stated from the rules text. |
 | `generate.py` | The board generator (above); writes `gen.json`. |
@@ -116,6 +148,7 @@ node examples/greatest-line/greatest-line.test.mjs
 node examples/greatest-line/soundness-harness.mjs
 node examples/greatest-line/update-strength.test.mjs
 node examples/greatest-line/end-to-end.test.mjs
+node examples/greatest-line/eight-columns.test.mjs
 uv run examples/greatest-line/line_model.test.py
 uv run examples/greatest-line/build_link.test.py
 uv run examples/greatest-line/generate.py [--seed N] [--budget S] [--lines K]
@@ -224,3 +257,88 @@ timeout); its candidate link, timed alone with `just time-link`, solved:
 Olive Garden, whose 9-cell line the cutoff also changes, stays DNF → DNF:
 its candidate link refused alone under `just time-link`. Details in
 `OPTIMIZATION_LOG.md`.
+
+### Grouped count (#1014)
+
+`just time greatest-line [--board timing-fixture-<board>.txt]`, run
+2026-11-29 from a worktree of `main` with the candidate uncommitted (#1014
+changes `main.js`, and the driver matches `main.js` at HEAD against the
+committed link's backend), 3 reps, non-deterministic solve off, no busy-load
+warning:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line | 600ms | 1000ms | 1.67 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 300ms | 400ms | 1.33 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 0ms | 0ms | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) | 100ms | 200ms | 2.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 0ms | 100ms | ∞ | FAIL |
+
+two-row rule: NO SHIP on each of the three (the shipped board, The Greatest
+Line, Dorlir's Line). Quartet and Olive Garden were not run through `just
+time --board`, as the ticket's acceptance asks: their baselines, the
+committed code, are DNFs already on record (above), and `just time` raises on
+a baseline DNF before it prints the candidate. Each candidate link was timed
+alone with `just time-link` instead, as #1007 did; both refused:
+
+```
+time-link: app-solve.mjs: .scratch/links/A-timing-fixture-quartet.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+time-link: app-solve.mjs: .scratch/links/A-timing-fixture-olive-garden.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+Olive Garden's cold search still times out, but the app's own logical solver
+now fills its grid (to the setter's solution; the committed code's logic
+leaves it open), and its after-logical row, timed alone with `app-solve.mjs
+<link> 3 ShowCandidates --after-logical`, reads:
+
+```
+examples/greatest-line/timing-fixture-olive-garden.txt  (ShowCandidates, after-logical, non-deterministic OFF, 3 reps)
+  first 0ms  unique 0ms  sum 0ms  [unique]  load 8.56->8.49
+  first 100ms  unique 0ms  sum 100ms  [unique]  load 8.49->8.27
+  first 100ms  unique 0ms  sum 100ms  [unique]  load 8.27->8.74
+  MEDIAN first 100ms  unique 0ms  sum 100ms  over 3/3 reps
+```
+
+So Olive Garden goes DNF → 100 ms after logic; its baseline never reached
+the after-logical row.
+
+Eight columns, rerun on the #1020 driver (`main` at 87919701): `just time`
+refused on its baseline's cold DNF, verbatim:
+
+```
+RuntimeError: app-solve.mjs: /tmp/tmp6yquythq/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+The candidate link, timed against the same code without the house step,
+reads refuted on both rows: the app rules the board out at setup and
+prints no time.
+
+| date | app | board | a | b | b/a | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-eight-columns.txt (a) vs B-timing-fixture-eight-columns.txt (b) cold | refuted (no time) | refuted (no time) | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-eight-columns.txt (a) vs B-timing-fixture-eight-columns.txt (b) after-logical | refuted (no time) | refuted (no time) | — | — |
+
+Eight columns goes DNF → refuted.
+
+The grouped count ships anyway (Chris's ruling 2026-11-29): "those are minor slowdowns compared to enabling new power", the new
+power being boards like eight columns refuted without search.
+
+**With and without the #1007 house step** (#1014, decision 6). The candidate
+(a) against the same code with the house step removed (b), `just time-link
+<a> <b>`, interleaved, the same day:
+
+| date | app | board | a | b | b/a | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c | A-PUZZLE_LINK.txt (a) vs B-PUZZLE_LINK.txt (b) cold | 1000ms | 1000ms | 1.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-PUZZLE_LINK.txt (a) vs B-PUZZLE_LINK.txt (b) after-logical | 0ms | 0ms | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-greatest-line.txt (a) vs B-timing-fixture-greatest-line.txt (b) cold | 500ms | 4500ms | 9.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-greatest-line.txt (a) vs B-timing-fixture-greatest-line.txt (b) after-logical | 100ms | 0ms | 0.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-dorlirs-line.txt (a) vs B-timing-fixture-dorlirs-line.txt (b) cold | 300ms | 300ms | 1.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-dorlirs-line.txt (a) vs B-timing-fixture-dorlirs-line.txt (b) after-logical | 100ms | 100ms | 1.00 | — |
+
+Beside the grouped count, the house step still cuts The Greatest Line's cold
+solve ninefold and costs nothing measurable on the other two, so it stays
+(Chris's ruling 2026-11-29); Quartet, Olive
+Garden and eight columns refused on both sides (the pair's first link, a,
+refused first; the refusals are in `OPTIMIZATION_LOG.md`).

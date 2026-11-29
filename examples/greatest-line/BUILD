@@ -5,6 +5,7 @@ unit(
         "convert_sudokupad.test.py",
         "line_model.test.py",
         "end-to-end.test.mjs",
+        "eight-columns.test.mjs",
         "greatest-line.test.mjs",
         "update-strength.test.mjs",
         "soundness-harness.mjs",
