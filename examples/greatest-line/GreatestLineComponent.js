@@ -22,7 +22,9 @@
 // Above 9 digits each cutoff is the longest line whose worst case (every cell
 // open, the line inside one house) stays near 5 ms per call; at most 9 digits
 // the LMD fixtures set it (Chris, 2026-11-28: optimize for 1-9 first). The
-// measurements are in OPTIMIZATION_LOG.md.
+// measurements are in OPTIMIZATION_LOG.md. The enumeration's position masks
+// (`seenMasks`, `lineHighSets`, a part's `pos`) are 32-bit, so every cutoff
+// stays at 31 cells or fewer (#1024); the soundness harness asserts it.
 const ENUMERATE_MAX_CELLS = [[9, 13], [16, 8], [20, 6], [25, 5], [Infinity, 4]]
 
 // The most candidate states a line keeps its support for (`lineSupport`). At
@@ -81,7 +83,9 @@ function removal (puzzle, mask, cell) {
 // positions. Asked pairwise from `update`, where every house is registered
 // (gotcha 6), and latched: it is geometry, fixed once `update` first runs. The
 // solver can retire a filled house for the rest of a branch, which can only
-// weaken a latched answer, never make a removal unsound.
+// weaken a latched answer, never make a removal unsound. The masks are
+// 32-bit, so a caller builds them only for a line within the enumeration
+// cutoff (`enumerateMaxCells`), never for one of 32 cells or more (#1024).
 function seenMasks (instance, puzzle) {
   if (instance.sees) return instance.sees
   const { line } = instance
@@ -261,15 +265,17 @@ function fullHousesThrough (puzzle, starts, digitCount) {
 }
 
 // The full houses the line enters, as { pos, rest }: the line positions inside
-// the house and the house's cells off the line. Latched like `seenMasks`.
+// the house, as a list, and the house's cells off the line. A list, not a
+// mask: this runs on lines of any length, and a 32-bit mask folds position 32
+// onto position 0 (#1024). Latched like `seenMasks`.
 function lineHouses (instance, puzzle, digitCount) {
   if (instance.houses) return instance.houses
   const at = new Map(instance.line.map((cell, i) => [cell, i]))
   instance.houses = fullHousesThrough(puzzle, instance.line, digitCount).map(cells => {
-    let pos = 0
+    const pos = []
     const rest = []
     for (const cell of cells) {
-      if (at.has(cell)) pos |= 1 << at.get(cell)
+      if (at.has(cell)) pos.push(at.get(cell))
       else rest.push(cell)
     }
     return { pos, rest }
@@ -301,8 +307,7 @@ function * houseHighDigits (houses, line, keep, asG, puzzle, lo, hi) {
   for (const { pos, rest } of houses) {
     let canHigh = 0
     let gHigh = false
-    for (let m = pos; m !== 0; m &= m - 1) {
-      const i = lowBit(m)
+    for (const i of pos) {
       if (keep[i] & high) canHigh++
       if (asG[i] & high) gHigh = true
     }
