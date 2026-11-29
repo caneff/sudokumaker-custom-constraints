@@ -98,8 +98,13 @@ const zero = fuzzLines('pair line, {0..8}    ', { kind: 'fullHouse', lines: zero
 
 // A drawn line with no clue at its far end keeps this component, so it meets
 // the same four pools: the count bounds are bare, the no-n-1 rule is gated.
+// `offGate` counts the rule's firings on a line that is not a declared house
+// of exactly 1..n: the gate must keep those at zero. A drawn house line can be
+// a permutation of 1..n (about 1 in 84 six-cell lines), and there the rule
+// fires soundly, so the house pool's total is not zero (#1028).
 function fuzzLine (label, { kind, lines, lo, hi, clueHi, iters }) {
   let prunes = 0
+  let offGate = 0
   const CLUE = 102
   const r = fuzzSoundness(label, {
     iters,
@@ -112,6 +117,7 @@ function fuzzLine (label, { kind, lines, lo, hi, clueHi, iters }) {
       const clueSeed = seeder(0, clueHi)
       const inst = construct(mod, 'hit-counts', CLUE, cells)
       const nMinus1 = line.length - 1
+      const gateOpen = kind !== 'bare' && [...line].sort((a, b) => a - b).every((d, i) => d === i + 1)
       return {
         truth,
         seed: (c, v) => (c === CLUE ? clueSeed : lineSeed)(c, v),
@@ -124,12 +130,15 @@ function fuzzLine (label, { kind, lines, lo, hi, clueHi, iters }) {
         inspect: p => {
           const had = p.getCandidates(CLUE).has(nMinus1)
           drainChanges(mod.noNMinusOne(inst, p), p)
-          if (had && !p.getCandidates(CLUE).has(nMinus1)) prunes++
+          if (had && !p.getCandidates(CLUE).has(nMinus1)) {
+            prunes++
+            if (!gateOpen) offGate++
+          }
         }
       }
     }
   })
-  return { ...r, prunes }
+  return { ...r, prunes, offGate }
 }
 
 const lineFull = fuzzLine('line, full house', { kind: 'fullHouse', lines: fullLines, lo: 1, hi: 9, clueHi: 9, iters: 40000 })
@@ -525,7 +534,7 @@ console.log('side-sum stale wake:', staleWakeLost === null ? 'sound' : `LOST ${J
 const ok = staleWakeLost === null && staleWakeBites &&
   full.failures === 0 && bare.failures === 0 && house.failures === 0 && zero.failures === 0 &&
   lineFull.failures === 0 && lineBare.failures === 0 && lineHouse.failures === 0 && lineZero.failures === 0 &&
-  lineFull.prunes > 0 && lineBare.prunes === 0 && lineHouse.prunes === 0 && lineZero.prunes === 0 &&
+  lineFull.prunes > 0 && lineBare.offGate === 0 && lineHouse.offGate === 0 && lineZero.offGate === 0 &&
   grids.failures === 0 && sideGrids.failures === 0 && exclusion.failures === 0 && permutation.failures === 0 && sideFull.failures === 0 && sideBare.failures === 0 &&
   full.fired > 0 && bare.fired > 0 && house.fired > 0 && zero.fired > 0 &&
   grids.fired > 0 && sideGrids.fired > 0 && exclusion.beaten > 0 && permutation.beaten > 0 && sideFull.fired > 0 && sideBare.fired === 0 &&
