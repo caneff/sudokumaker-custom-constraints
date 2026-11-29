@@ -1,15 +1,24 @@
-# Generate the Greatest Line board: a random solved grid, lines of 3 to 6 cells
+# Generate a Greatest Line board: a random solved grid, lines of 3 to 6 cells
 # grown on it by king moves where the grid's digits keep the rule, then givens
-# carved to CP-SAT minimality. A board counts only if the app's own logical
-# solver finishes it (examples/_shared/bundle-logic.mjs, in Node). Seeds are
-# tried until the time budget runs out; the board with the fewest givens among
-# those logic finishes is written to gen.json, the board `build_link.py`
-# encodes.
+# carved to CP-SAT minimality. Seeds are tried until the time budget or the
+# seed count runs out. Two modes decide which boards are kept:
 #
-#   uv run examples/greatest-line/generate.py [--seed N] [--budget S] [--lines K] [--out gen.json]
+# - logic (the default): boards the app's own logical solver finishes
+#   (examples/_shared/bundle-logic.mjs, in Node); the one with the fewest
+#   givens is written to --out.
+# - band: boards the app's own search handles in LO to HI branch points
+#   (examples/_shared/bundle-search-count.mjs: the app's default solver
+#   settings, no logic steps), to find a board that takes a chosen time to
+#   solve; every in-band board is written to --out.
 #
-# One core: every CP-SAT proof is one worker, and the logic runs in one Node
-# process kept open for the run.
+# The shipped board in gen.json came from band mode; its "rebuild" key holds
+# the command. No mode writes gen.json unless --out names it.
+#
+#   uv run examples/greatest-line/generate.py --out FILE [--seed N] [--budget S] [--seeds K] [--lines K]
+#   uv run examples/greatest-line/generate.py --keep band --band LO HI --out FILE ...
+#
+# One core: every CP-SAT proof is one worker, and the logic or the search
+# count runs in one Node process kept open for the run.
 
 import argparse
 import itertools
@@ -102,32 +111,71 @@ def place_lines(rng, grid, count):
     return lines
 
 
-class Logic:
-    """The app's logical solver, one Node process kept open for the whole run."""
+class NodeSolver:
+    """One of the app-solver scripts in examples/_shared, in one Node process
+    kept open for the whole run: one board in per line, one JSON answer out."""
 
-    def __init__(self):
+    def __init__(self, script, *args):
+        self.script = script
         self.proc = subprocess.Popen(
-            ["node", str(SHARED / "bundle-logic.mjs")],
+            ["node", str(SHARED / script), *args],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,
         )
 
-    def finishes(self, lines, givens):
-        """Whether logic fills every cell of the board."""
+    def ask(self, lines, givens):
         self.proc.stdin.write(json.dumps(board_doc(lines, givens)) + "\n")
         self.proc.stdin.flush()
         answer = self.proc.stdout.readline()
         if not answer:
-            raise RuntimeError("bundle-logic.mjs ended without an answer")
+            raise RuntimeError(f"{self.script} ended without an answer")
         result = json.loads(answer)
         if "error" in result:
             raise RuntimeError(f"the app's solver rejected a board: {result['error']}")
-        return result["solved"]
+        return result
 
     def close(self):
         self.proc.stdin.close()
         self.proc.wait()
+
+
+class SearchCount(NodeSolver):
+    """The app's own search, counted. A board past `cap` branch points is
+    stopped there and answered `capped`."""
+
+    def __init__(self, cap):
+        super().__init__("bundle-search-count.mjs", str(cap))
+
+    def count(self, lines, givens):
+        """{'branchPoints', 'solutions', 'capped'} for the board."""
+        result = self.ask(lines, givens)
+        # A board CP-SAT proved unique has one solution; an uncapped search
+        # that finds another count means the component pruned a true digit.
+        if not result["capped"] and result["solutions"] != 1:
+            raise RuntimeError(
+                f"the app's search found {result['solutions']} solutions on a unique board"
+            )
+        return result
+
+
+def band_verdict(result, lo, hi):
+    """'in', 'below' or 'above' for one count: a capped search stopped past
+    HI, so it is above."""
+    if result["capped"] or result["branchPoints"] > hi:
+        return "above"
+    return "in" if result["branchPoints"] >= lo else "below"
+
+
+class Logic(NodeSolver):
+    """The app's logical solver."""
+
+    def __init__(self):
+        super().__init__("bundle-logic.mjs")
+
+    def finishes(self, lines, givens):
+        """Whether logic fills every cell of the board."""
+        return self.ask(lines, givens)["solved"]
 
 
 def carve(rng, grid, lines):
@@ -161,19 +209,57 @@ def to_json(seed, grid, lines, givens):
     }
 
 
-if __name__ == "__main__":
+def parse_args(argv):
     p = argparse.ArgumentParser()
     p.add_argument("--seed", type=int, default=1, help="first seed to try")
     p.add_argument("--budget", type=float, default=600, help="seconds to search")
+    p.add_argument("--seeds", type=int, default=None, help="stop after this many seeds")
     p.add_argument("--lines", type=int, default=12, help="lines to place")
-    p.add_argument("--out", default=HERE / "gen.json")
-    args = p.parse_args()
+    p.add_argument(
+        "--out", type=pathlib.Path, required=True, help="where kept boards go"
+    )
+    p.add_argument(
+        "--keep",
+        choices=["logic", "band"],
+        default="logic",
+        help="logic: boards the app's logical solver finishes (default); band: boards in --band",
+    )
+    p.add_argument(
+        "--band",
+        type=int,
+        nargs=2,
+        metavar=("LO", "HI"),
+        help="branch points, inclusive",
+    )
+    args = p.parse_args(argv)
+    if args.keep == "band":
+        if args.band is None:
+            p.error("--keep band needs --band LO HI")
+        if args.band[0] > args.band[1]:
+            p.error("--band LO is above HI")
+    elif args.band is not None:
+        p.error("--band is band mode's: add --keep band")
+    return args
+
+
+def boards(args, make):
+    """(seed, grid, lines, givens) per seed, from --seed, until the budget or
+    --seeds runs out. Afterwards `args.last` is the last seed tried."""
     deadline = time.monotonic() + args.budget
-    logic = Logic()
-    best = None
     seed = args.seed
-    while time.monotonic() < deadline:
-        grid, lines, givens = make_board(seed, args.lines)
+    while time.monotonic() < deadline and (
+        args.seeds is None or seed - args.seed < args.seeds
+    ):
+        args.last = seed
+        yield (seed, *make(seed, args.lines))
+        seed += 1
+
+
+def hunt_logic(args, logic, make):
+    """The default mode: the logic-finishing board with the fewest givens."""
+    best = None
+    args.last = args.seed - 1
+    for seed, grid, lines, givens in boards(args, make):
         solved = logic.finishes(lines, givens)
         print(
             f"seed {seed}: {len(lines)} lines, {len(givens)} givens, "
@@ -182,9 +268,56 @@ if __name__ == "__main__":
         )
         if solved and (best is None or len(givens) < len(best[3])):
             best = (seed, grid, lines, givens)
-        seed += 1
-    logic.close()
     if best is None:
-        sys.exit(f"no board logic finishes in seeds {args.seed}..{seed - 1}")
-    pathlib.Path(args.out).write_text(json.dumps(to_json(*best), indent=1) + "\n")
+        sys.exit(f"no board logic finishes in seeds {args.seed}..{args.last}")
+    args.out.write_text(json.dumps(to_json(*best), indent=1) + "\n")
     print(f"best: seed {best[0]}, {len(best[3])} givens; wrote {args.out}")
+
+
+def hunt_band(args, counter, make):
+    """Band mode: every board whose branch points fall in the band, one
+    progress line per candidate; they are all written to --out, in seed order."""
+    lo, hi = args.band
+    kept = []
+    args.last = args.seed - 1
+    for seed, grid, lines, givens in boards(args, make):
+        result = counter.count(lines, givens)
+        verdict = band_verdict(result, lo, hi)
+        shown = f">{hi}" if result["capped"] else str(result["branchPoints"])
+        print(
+            f"seed {seed}: {len(lines)} lines, {len(givens)} givens, {shown} branch points, "
+            + ("in band" if verdict == "in" else f"{verdict} band"),
+            flush=True,
+        )
+        if verdict == "in":
+            kept.append(
+                {
+                    **to_json(seed, grid, lines, givens),
+                    "branchPoints": result["branchPoints"],
+                }
+            )
+    if not kept:
+        sys.exit(
+            f"no board in {lo}..{hi} branch points in seeds {args.seed}..{args.last}"
+        )
+    doc = {"band": [lo, hi], "lines": args.lines, "candidates": kept}
+    args.out.write_text(json.dumps(doc, indent=1) + "\n")
+    print(f"{len(kept)} in band; wrote {args.out}")
+
+
+def main(argv, *, logic=None, counter=None, make=make_board):
+    """`logic`, `counter` and `make` are the run's three collaborators, passed
+    by a test to stub them; a run builds the real ones, and closes them."""
+    args = parse_args(argv)
+    band = args.keep == "band"
+    given = counter if band else logic
+    solver = given or (SearchCount(args.band[1]) if band else Logic())
+    try:
+        (hunt_band if band else hunt_logic)(args, solver, make)
+    finally:
+        if given is None:
+            solver.close()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

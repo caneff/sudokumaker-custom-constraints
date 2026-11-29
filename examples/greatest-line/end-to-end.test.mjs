@@ -1,7 +1,8 @@
 // Runs the code embedded in the committed link, not the tree, through the real
 // solver bundle, with the answers read from gen.json (the CP-SAT board data),
 // never from the JS rule. build_link.test.py catches drift between the link and
-// the tree.
+// the tree, and proves the board unique with CP-SAT: this file does not run the
+// app's own search to the end, which takes minutes on this board.
 //
 // What a green run does not cover: the live app at sudokumaker.app (how the
 // link loads and renders; the README records the app's own logical solve), and
@@ -34,18 +35,13 @@ const lines = board.lines.map(line => line.map(([r, c]) => r * N + c))
   for (const line of lines) assert.ok(greatestLineHolds(line.map(i => digits[i])), `gen.json breaks the rule on ${line}`)
 }
 
-// The link's one solution is gen.json's.
-assert.deepStrictEqual((await solveDocument(structuredClone(doc))).solutions, [solution], 'the link\'s solutions')
-
-// The app's logical solver finishes the board, to gen.json's solution.
-assert.deepStrictEqual(await logicalSolveDocument(structuredClone(doc)), { grid: solution, solved: true }, 'logic alone')
-
-// Without the lines, plain sudoku logic stalls on the givens: the rule does the
-// work. (build_link.test.py proves the givens alone are not unique.)
+// Whatever the app's logical solver fills is gen.json's. The board is picked
+// for search (#1037): today logic places nothing past the givens, so this
+// guards a future deduction that does. Plain sudoku is shown not unique by
+// build_link.test.py.
 {
-  const plain = structuredClone(doc)
-  plain.puzzle.constraints = plain.puzzle.constraints.filter(c => c.definition?.name !== 'Greatest Line')
-  assert.strictEqual((await logicalSolveDocument(plain)).solved, false, 'plain sudoku logic finishes the givens')
+  const logic = await logicalSolveDocument(structuredClone(doc))
+  assert.ok([...logic.grid].every((ch, i) => ch === '.' || ch === solution[i]), 'logic filled a wrong digit')
 }
 
 // A full grid entered: the true grid stands, and a relabelling of it (still a

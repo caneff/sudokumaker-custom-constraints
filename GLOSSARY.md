@@ -137,6 +137,12 @@ Use these terms exactly. Do not drift to synonyms.
 - **mock probe** — our Node GAC + DFS mock run over a component. It measures
   deduction strength (candidates recovered, search nodes cut), not seconds. Its
   verdict does not transfer to the app. See `docs/real-app-timing.md`.
+- **branch point** — one place the app's own search branches: a solver step
+  that changes nothing on a valid, unsolved state, under the app's default
+  solver settings (no logic steps). Counted in Node by
+  `examples/_shared/bundle-search-count.mjs`; the same on every run, so it
+  ranks boards by solve time without a clock. Not a mock probe's search node,
+  which is our DFS's, not the app's.
 - **same-board pair** — two links on one identical board that differ only in
   constraint code: the **baseline** (the code shipped today) and the
   **candidate** (the change under test). The unit a real-app timing compares.

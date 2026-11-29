@@ -513,15 +513,19 @@ const solutionOf = data => data.metadata?.solution ?? data.solution.join('')
 // The wire type of the regions constraint (docs/gotchas.md #9).
 const REGIONS = 1
 const shipped = JSON.parse(readFileSync(join(HERE, 'gen.json'), 'utf8'))
+// `fires` false: the shipped board is picked for search (#1037), and its lines
+// leave the grouped count nothing to prune from seeded states (0 of 2400), so
+// its pool checks soundness only. The four LMD boards must prune.
 const KNOWN = [
-  { name: 'shipped board', link: 'PUZZLE_LINK.txt', solution: shipped.grid.join('') },
+  { name: 'shipped board', link: 'PUZZLE_LINK.txt', solution: shipped.grid.join(''), fires: false },
   ...['greatest-line', 'dorlirs-line', 'quartet', 'olive-garden'].map(f => ({
     name: f,
     link: `timing-fixture-${f}.txt`,
+    fires: true,
     solution: solutionOf(JSON.parse(readFileSync(join(HERE, 'sudokupad', `${f}.json`), 'utf8')))
   }))
 ]
-for (const { name, link, solution } of KNOWN) {
+for (const { name, link, solution, fires } of KNOWN) {
   const doc = decodeLinkFile(join(HERE, link)).puzzle
   const lines = doc.constraints.find(c => c.definition?.name === 'Greatest Line').input.groups.map(g => g.cells)
   const regionOf = doc.constraints.find(c => c.type === REGIONS).regions
@@ -539,7 +543,7 @@ for (const { name, link, solution } of KNOWN) {
   })
   bad += res.failures
   pools++
-  assert.ok(res.fired > 0, `grouped count on ${name}: never pruned, so the pool proves nothing`)
+  if (fires) assert.ok(res.fired > 0, `grouped count on ${name}: never pruned, so the pool proves nothing`)
 }
 console.log('grouped count:', pruned.states, 'states,', pruned.off, 'pruned a cell on no line,', pruned.lines, 'pruned a line cell')
 assert.ok(pruned.off > 0 && pruned.lines > 0, 'the grouped count never pruned a cell on no line, or never a line cell')

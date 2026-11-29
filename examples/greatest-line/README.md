@@ -9,33 +9,41 @@ G > (largest other cell + second-largest other cell) for the line's greatest
 cell G. On a line of 3 or more cells "exactly one" follows from that, so the
 component checks nothing else. Spec: #1002.
 
-The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
+The shipped board, a 9x9 classic sudoku with 14 lines and 10 givens, picked for a solve time of about 30 s (#1036, #1037):
 
-https://sudokumaker.app/p/LqzzWzCQwW
+https://sudokumaker.app/p/d8z8CCpNww
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from. The
 four LMD timing fixtures are under `## Timing`.
 
 ## The board
 
-`generate.py` makes it, in three steps per seed:
+`generate.py` makes a board in three steps per seed:
 
-1. A random solved grid (`carve.make_grid`), then up to 12 lines grown on it:
-   3 to 6 cells, each step a king move, no cell on two lines, no line crossing
-   another's diagonal step or touching itself out of order, and the grid's
-   digits keeping the rule on each.
+1. A random solved grid (`carve.make_grid`), then up to `--lines` lines (12
+   by default) grown on it: 3 to 6 cells, each step a king move, no cell on
+   two lines, no line crossing another's diagonal step or touching itself out
+   of order, and the grid's digits keeping the rule on each.
 2. Givens carved to CP-SAT minimality (`line_model.py`): removed one at a
    time, in a random order, while the board stays unique.
-3. The board counts only if the app's logical solver finishes it:
-   `examples/_shared/bundle-logic.mjs` runs the solver bundle's single steps to
-   a fixpoint in Node, every step type on and the worker verbose, as the app's
-   own AutoStep does.
+3. A test that decides whether the board is kept, set by `--keep`:
+   - `logic` (the default): the app's logical solver finishes it.
+     `examples/_shared/bundle-logic.mjs` runs the solver bundle's single steps
+     to a fixpoint in Node, every step type on and the worker verbose, as the
+     app's own AutoStep does. The kept board with the fewest givens is written
+     to `--out`.
+   - `band`: the app's own search reaches LO to HI branch points on it
+     (`examples/_shared/bundle-search-count.mjs`, the app's default solver
+     settings). Every kept board is written to `--out`.
 
-Seeds run until the time budget (600 s by default) ends, and the board with the
-fewest givens is written to `gen.json`. The shipped run tried seeds 1 to 354:
-23 boards passed step 3, and seed 173 had the fewest givens, 14. At 16 lines no
-board of 34 passed: denser lines carve to fewer givens, which logic cannot
-finish.
+Seeds run until `--seeds` or the time budget (600 s by default) runs out.
+
+**The shipped board** (#1037) is seed 3072 from band mode
+(`--keep band --band 20000 80000 --lines 14`), picked for its solve time:
+38 281 branch points, about 30 s cold on the recorded app. `gen.json`'s
+`rebuild` key holds the command, and `generate.test.py` rebuilds the board
+from it. The hunt, its counter and the choice are in
+`docs/research/2026-11-29-greatest-line-30s-hunt/README.md`.
 
 `build_link.py` encodes `gen.json` as a `"sudoku"` document (the app gives
 rows, columns and boxes itself), with one drawn group per line for the
@@ -43,13 +51,13 @@ Greatest Line constraint and the same lines drawn as olive cosmetic lines
 (thickness 0.3, the thermometer's; colour `#808000a0`), since a drawn group
 shows nothing. It proves the board unique with CP-SAT before it writes.
 
-**Proof and logic, recorded 2026-11-28.** `build_link.test.py`: unique under
-CP-SAT, none of the 14 givens removable, and plain sudoku alone not unique.
-`end-to-end.test.mjs`: the link's one solution is `gen.json`'s, and the
-solver bundle's logical solve finishes it. The app itself, the recorded
-sudokumaker.app (HAR replay, v2026.10.05), opened the link showing 14 givens;
-its logical solver (AutoStep, default settings) filled all 81 cells, matching
-`gen.json`.
+**Proof and logic, recorded 2026-11-29.** `build_link.test.py`: unique under
+CP-SAT, none of the 10 givens removable, and plain sudoku alone not unique.
+`end-to-end.test.mjs`: the true grid entered stands, rule-breaking grids are
+rejected, and whatever the app's logical solve fills is `gen.json`'s. Logic
+does not finish this board: from the start it places no digit beyond the
+givens, so the solve is the app's search. `just time greatest-line` on the
+recorded app solves it in 31.2 s cold.
 
 ## The component
 
@@ -150,11 +158,11 @@ range comes from `helpers.digits`.
 | `main.js` | Registers one component per drawn group, then the grouped count. |
 | `line_model.py` | The rule as a CP-SAT model: the rule's one home on the Python side. |
 | `line_model.test.py` | The model against hand-built legal and rule-breaking lines, and a random sweep against the rule stated from the rules text. |
-| `generate.py` | The board generator (above); writes `gen.json`. |
+| `generate.py` | The board generator (above): logic or band mode, kept boards to `--out`. |
 | `gen.json` | The shipped board: seed, solution, lines, given cells. |
 | `build_link.py` | Builds `PUZZLE_LINK.txt` from `gen.json`; `--component` swaps a candidate in for `just time`. |
 | `build_link.test.py` | The layout, the uniqueness and minimality proof, and the link against the builder (code drift). |
-| `end-to-end.test.mjs` | The committed link through the real bundle: its one solution, the logical solve, and rule-breaking grids rejected. |
+| `end-to-end.test.mjs` | The committed link through the real bundle: the true grid stands, the logical solve fills nothing wrong, and rule-breaking grids are rejected. |
 | `PUZZLE_LINK.txt` | The shipped board's full link. |
 | `convert_sudokupad.py` | The one-off SudokuPad reader: a saved puzzle's JSON in, givens, regions, rule lines and black dots out. Run with a SudokuPad id, it fetches and prints a puzzle's decoded JSON. |
 | `convert_sudokupad.test.py` | The converter on the four saved puzzles, plus edited copies carrying givens and irregular regions. |
@@ -174,7 +182,9 @@ node examples/greatest-line/eight-columns.test.mjs
 node examples/greatest-line/scattered-groups.test.mjs
 uv run examples/greatest-line/line_model.test.py
 uv run examples/greatest-line/build_link.test.py
-uv run examples/greatest-line/generate.py [--seed N] [--budget S] [--lines K]
+uv run examples/greatest-line/generate.py --out FILE [--keep logic|band] [--band LO HI] [--seed N] [--seeds K] [--budget S] [--lines K]
+uv run examples/greatest-line/generate.test.py
+node examples/greatest-line/search-count.test.mjs
 uv run examples/greatest-line/build_link.py
 uv run examples/greatest-line/convert_sudokupad.test.py
 uv run examples/greatest-line/build_fixtures.test.py
@@ -469,3 +479,15 @@ Two-row rule: NO SHIP on the shipped board, The Greatest Line and Dorlir's
 Line; eight columns has no time. Scattered groups ship by Chris's ruling
 (2026-11-29). The filtered-support cache alone reads 1.00 on every row
 (`OPTIMIZATION_LOG.md`).
+
+### The shipped board swap (#1037)
+
+`just time greatest-line` on the new board (seed 3072), run 2026-11-29 from
+`implement-1037` with no candidate, 3 reps, non-deterministic solve off. Rows
+before this one were timed on the old board and are not comparable
+(`OPTIMIZATION_LOG.md`).
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line | 31200ms | — | — | BASELINE |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line after-logical | 24400ms | — | — | BASELINE |
