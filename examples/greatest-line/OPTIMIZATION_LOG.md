@@ -15,6 +15,8 @@ numbers that decided it. Read this before trying a new one.
 | Scattered house groups: every pair of rows, of columns and of regions (`SCATTER_MAX_HOUSES = 2`) is a grouped-count group beside the runs, bands and stacks | kept (Chris's ruling 2026-11-29: scattered groups ship) | soundness: 196 pools, 0 violations; Node logical solve: Quartet goes from 81 cells open to solved (k = 2; k = 3, 4 and 9 solve nothing more, and on the current tree each costs more on every board), the other boards unchanged (below) | `just time-link`, verdicts by hand: shipped 2.00× cold, 0 → 0 ms after-logical (NO SHIP); The Greatest Line 1.00× (NO SHIP); Dorlir's Line 3.00× (NO SHIP); eight columns refuted → refuted; Quartet and Olive Garden not run (baseline DNF on record); as shipped, plain `just time`: shipped 2.00×, The Greatest Line 1.00×, Dorlir's Line 1.50× cold and 100 → 0 ms after-logical (NO SHIP each); the filtered cache alone 1.00× on every row (below) | shipped board + LMD fixtures + eight-columns, 1-9; `just time` refused (`main.js` changed) | #1019 |
 | Live line caps: a line's cap in a house group also bounded by its cells whose current support reaches t, read from the line component's own support cache (`main.js` passed the line components) | rejected, code deleted (Chris's ruling 2026-11-29) | soundness: 196 pools, 0 violations; Node logical solve: no board gains, 1.5-2× slower (filtered enumerations on the shipped board 452 → 8,604) (below) | `just time-link`, verdicts by hand: shipped 1.50× cold, 0 → 100 ms after-logical (NO SHIP); The Greatest Line 3.00×, 0 → 100 ms (NO SHIP); Dorlir's Line 1.00×, 0 → 100 ms (NO SHIP); eight columns refuted → refuted; Quartet and Olive Garden not run (below) | same | #1019 |
 
+**Board swap (#1037, 2026-11-29).** The shipped board is now seed 3072 (14 lines, 10 givens, 38 281 branch points). Every row above this line was timed on the old board (seed 173, 12 lines, 14 givens) or on the LMD fixtures, and is not comparable with a shipped-board row after it. First row on the new board: cold 31200 ms, after-logical 24400 ms (`just time greatest-line`, v2026.10.05-a3aef4c, logic steps none, 3 reps, a BASELINE row with no candidate).
+
 ## The fallback threshold
 
 `ENUMERATE_MAX_CELLS` is the longest line the component enumerates on a range
@@ -28,8 +30,6 @@ neighbouring pairs, disjoint pairs. The table gives the slowest shape.
 
 | Cells | 1-9 bare | 1-9 slowest seen | 1-16 bare | 1-16 slowest seen | 1-29 bare | 1-29 slowest seen |
 |-|-|-|-|-|-|-|
-
-**Board swap (#1037, 2026-11-29).** The shipped board is now seed 3072 (14 lines, 10 givens, 38 281 branch points). Every row above this line was timed on the old board (seed 173, 12 lines, 14 givens) or on the LMD fixtures, and is not comparable with a shipped-board row after it. First row on the new board: cold 31200 ms, after-logical 24400 ms (`just time greatest-line`, v2026.10.05-a3aef4c, logic steps none, 3 reps, a BASELINE row with no candidate).
 | 3 | 0.07 ms | 0.1 ms | 0.04 ms | 0.0 ms | 0.18 ms | 0.2 ms |
 | 5 | 0.16 ms | 0.2 ms | 0.44 ms | 0.8 ms (chain) | 2.80 ms | 11.2 ms (house) |
 | 6 | 0.19 ms | 0.4 ms (chain) | 0.82 ms | 2.0 ms (chain) | 5.14 ms | 45.9 ms (house) |
