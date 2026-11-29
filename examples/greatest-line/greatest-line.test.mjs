@@ -132,7 +132,7 @@ function houseWitness (m, cand) {
   const { args: [name, lines, watch, width] } = registered[2]
   assert.strictEqual(name, 'Greatest Line', 'the grouped count carries the constraint\'s name')
   assert.deepStrictEqual(lines, groups.map(g => g.cells), 'the grouped count gets every line')
-  assert.deepStrictEqual([...mod.getAffectedCells(lines, watch, width)].sort((a, b) => a - b), board, 'the grouped count watches the whole board')
+  assert.deepStrictEqual([...mod.getAffectedCells(lines, watch)].sort((a, b) => a - b), board, 'the grouped count watches the whole board')
   assert.strictEqual(width, 9, 'the grouped count gets the board width')
 }
 
@@ -141,10 +141,10 @@ const ROWS = Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c
 const COLS = Array.from({ length: 9 }, (_, c) => Array.from({ length: 9 }, (_, r) => r * 9 + c))
 const BOXES = Array.from({ length: 9 }, (_, b) => Array.from({ length: 9 }, (_, i) => (Math.floor(b / 3) * 3 + Math.floor(i / 3)) * 9 + (b % 3) * 3 + (i % 3)))
 const BOARD = Array.from({ length: 81 }, (_, i) => i)
-function grouped (m, lines, cand = {}, truth = {}) {
+function grouped (m, lines, cand = {}, houses = [...ROWS, ...COLS, ...BOXES]) {
   const t = {}
-  for (const c of BOARD) t[c] = truth[c] ?? 1
-  const p = makePuzzle(t, c => cand[c] ?? [1, 2, 3, 4, 5, 6, 7, 8, 9], { houses: [...ROWS, ...COLS, ...BOXES] })
+  for (const c of BOARD) t[c] = 1
+  const p = makePuzzle(t, c => cand[c] ?? [1, 2, 3, 4, 5, 6, 7, 8, 9], { houses })
   const inst = construct(m, 'Greatest Line', lines, BOARD, 9)
   fixpoint(m, inst, p)
   return p
@@ -158,6 +158,25 @@ const EIGHT = Array.from({ length: 8 }, (_, c) => Array.from({ length: 4 }, (_, 
 {
   const p = grouped(mod, EIGHT)
   assert.strictEqual(p.stopMessage(), 'rows 1-5 need 30 digits of 4 or more; the lines and free cells can hold at most 29', 'eight columns is refuted')
+}
+// The same board transposed, its lines along rows: the column runs refute it.
+const transpose = c => (c % 9) * 9 + Math.floor(c / 9)
+{
+  const p = grouped(mod, EIGHT.map(line => line.map(transpose)))
+  assert.strictEqual(p.stopMessage(), 'columns 1-5 need 30 digits of 4 or more; the lines and free cells can hold at most 29', 'eight rows is refuted by its columns')
+}
+// Box bands and stacks, on a board whose only houses are its boxes: nine
+// 3-cell lines fill the top band, one down each column inside its box. Two
+// distinct non-G cells of 4 or more sum to 9 at least, so each line holds at
+// most 2 digits of 4 or more, and the band needs 18 of them from its 9 lines:
+// every line must deliver 2. With two cells of the first line held to 1-3 it
+// cannot, and the band refutes. Transposed, the left stack does the same.
+{
+  const band = Array.from({ length: 9 }, (_, c) => [c, 9 + c, 18 + c])
+  const p = grouped(mod, band, { 9: [1, 2, 3], 18: [1, 2, 3] }, BOXES)
+  assert.strictEqual(p.stopMessage(), 'boxes in rows 1-3 need 18 digits of 4 or more, and the Greatest Line at R1C1 cannot put its 2 there', 'the top band refutes')
+  const q = grouped(mod, band.map(line => line.map(transpose)), { 1: [1, 2, 3], 2: [1, 2, 3] }, BOXES)
+  assert.strictEqual(q.stopMessage(), 'boxes in columns 1-3 need 18 digits of 4 or more, and the Greatest Line at R1C1 cannot put its 2 there', 'the left stack refutes')
 }
 // The equality case. The same lines with column 8's moved to rows 6-9: rows
 // 1-4 still need 24 digits of 4 or more, and the 7 lines left there supply 14

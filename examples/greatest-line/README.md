@@ -94,8 +94,9 @@ range comes from `helpers.digits`.
     as many cells as there are digits, every two of which see each other.
     Every run of consecutive row houses and of column houses is a group. Box
     bands and stacks are groups too, built from the box regions, and skipped
-    where a run of rows or columns covers the same cells. On a board with
-    irregular regions each region is a group alone. A house smaller than the
+    where a run of rows or columns covers the same cells. A board with
+    irregular regions checks single regions instead of bands and stacks
+    (its row and column runs stay). A house smaller than the
     digit range never counts, and a board with no full house gives the step
     nothing to do.
   - *Caps.* Computed once from each line's geometry and the digit range:
@@ -119,9 +120,9 @@ range comes from `helpers.digits`.
 |---|---|
 | `GreatestLineComponent.js` | The component: the paste target. |
 | `fixture.mjs` | The rule on a full line, written from the rules text, and a random legal line, for the harnesses. |
-| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three), `main.js`'s registrations, and the grouped count: eight columns refuted on rows 1-5, and at equality free cells and a line's cells forced to 4 or more. |
-| `eight-columns.test.mjs` | Eight columns through the solver bundle's logical steps with the tree's code: refuted before any step, and on a board with no houses the grouped count changes nothing. |
-| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. The grouped count: its caps against brute force, and whole boards (generated grids of 3x3, 2x3 and 2x2 boxes, regular and irregular, with column lines as on eight columns or king-move paths; boards with only regions, with no house, and with houses smaller than the digit range; partial states of the shipped board and the four LMD fixtures). |
+| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three), `main.js`'s registrations, and the grouped count: eight columns refuted on rows 1-5 and, transposed, on columns 1-5; a box band and a box stack refuting on a board of boxes alone; and at equality free cells and a line's cells forced to 4 or more. |
+| `eight-columns.test.mjs` | Eight columns through the solver bundle's logical steps with the tree's code: the initial grid is rejected with the grouped count's message; and a board with no houses, whose geometric rows a row check would refute, is refuted by nothing and solves as it does without the grouped count. |
+| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. The grouped count: its caps against brute force, and whole boards (generated grids of 3x3, 2x3 and 2x2 boxes, regular and irregular, with column lines as on eight columns or king-move paths; boards with only regions, with no house, and with houses smaller than the digit range; a 1-16 board; the long-line path, with the enumeration cutoff patched to 3 cells; partial states of the shipped board and the four LMD fixtures). |
 | `update-strength.test.mjs` | The never-weaker fuzz against `.golden/GreatestLineComponent.floor.js`, the first version frozen. |
 | `OPTIMIZATION_LOG.md` | Every speed attempt, and the cutoff measurements. |
 | `main.js` | Registers one component per drawn group, then the grouped count. |
@@ -260,9 +261,10 @@ its candidate link refused alone under `just time-link`. Details in
 ### Grouped count (#1014)
 
 `just time greatest-line [--board timing-fixture-<board>.txt]`, run
-2026-11-29 from a worktree of `main` with the candidate uncommitted (this
-branch changes `main.js`, which the driver matches against the committed
-link's backend), 3 reps, non-deterministic solve off, no busy-load warning:
+2026-11-29 from a worktree of `main` with the candidate uncommitted (#1014
+changes `main.js`, and the driver matches `main.js` at HEAD against the
+committed link's backend), 3 reps, non-deterministic solve off, no busy-load
+warning:
 
 | date | app | board | baseline | candidate | ratio | verdict |
 |-|-|-|-|-|-|-|
@@ -274,9 +276,11 @@ link's backend), 3 reps, non-deterministic solve off, no busy-load warning:
 | 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 0ms | 100ms | ∞ | FAIL |
 
 two-row rule: NO SHIP on each of the three (the shipped board, The Greatest
-Line, Dorlir's Line). Quartet and Olive Garden have DNF baselines on record
-(above), so each candidate link was timed alone with `just time-link`; both
-refused:
+Line, Dorlir's Line). Quartet and Olive Garden were not run through `just
+time --board`, as the ticket's acceptance asks: their baselines, the
+committed code, are DNFs already on record (above), and `just time` raises on
+a baseline DNF before it prints the candidate. Each candidate link was timed
+alone with `just time-link` instead, as #1007 did; both refused:
 
 ```
 time-link: app-solve.mjs: .scratch/links/A-timing-fixture-quartet.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)

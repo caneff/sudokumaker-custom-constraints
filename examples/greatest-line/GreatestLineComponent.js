@@ -13,8 +13,8 @@
 //!
 //! The same segment has a second role, the board-level grouped count (#1014):
 //! main.js registers one more component with every line and the board's width,
-//! and that one counts high digits across runs of rows and columns (see
-//! `groupCount`). It is one segment so that `just time` swaps both roles.
+//! and that one counts high digits across house groups, runs of rows and
+//! columns among them (see `groupCount`). It is one segment so that `just time` swaps both roles.
 
 // The longest line the component enumerates, keyed on the range's digit
 // count as [most digits, most cells]; a longer line gets the min/max check.
@@ -37,14 +37,17 @@ function getAffectedCells (line, watch = line) {
   return watch
 }
 
-// A line component gets (line, watch); the board-level component gets
-// (lines, board, width), every drawn group and the board's row length.
-function setParams (instance, line, watch, width) {
+// A line component gets (line, watch). The board-level component gets
+// (lines, board, width): every drawn group's cells and the board's row
+// length; the width is what marks that role, and `instance.lines` is what
+// `update` and `validate` read it from.
+function setParams (instance, cells, watch, width) {
   if (width !== undefined) {
-    instance.lines = line
+    instance.lines = cells
     instance.width = width
     return
   }
+  const line = cells
   instance.line = line
   if (line.length < 3) {
     console.warn(`Greatest Line: a line needs at least 3 cells; the group of ${line.length} is left unchecked`)
@@ -125,18 +128,12 @@ function enumerateSupport (cand, sees, lo, need = null) {
       const counts = (i, x) => (need !== null && ((need.pos >> i) & 1) === 1 && x >= need.t ? 1 : 0)
       const descend = (k, top, cnt) => {
         if (k === others.length) return need === null || cnt === need.count
-        let key = k + ':' + top + ':' + cnt
-        for (let j = k; j < others.length; j++) {
-          let barred = 0
-          for (let i = 0; i < k; i++) if ((sees[others[i]] >> others[j]) & 1) barred |= 1 << placed[i]
-          key += ',' + barred
-        }
+        const key = stateKey(sees, others, placed, k, top) + ':' + cnt
         const known = memo.get(key)
         if (known !== undefined) return known
         const c = others[k]
-        let barred = 0
-        for (let i = 0; i < k; i++) if ((sees[others[i]] >> c) & 1) barred |= 1 << placed[i]
-        const cap = v - 1 - (top < 0 ? lo : top)
+        const barred = barredAt(sees, others, placed, k, k)
+        const cap = mostOther(v, top, lo)
         const capMask = cap < 0 ? 0 : (cap >= 30 ? -1 : (1 << (cap + 1)) - 1)
         let ok = false
         for (let m = cand[c] & ~barred & capMask; m !== 0; m &= m - 1) {
@@ -158,6 +155,33 @@ function enumerateSupport (cand, sees, lo, need = null) {
     }
   }
   return { keep, asG }
+}
+
+// The two searches below (`enumerateSupport`, `lineHighSets`) fill a line's
+// non-G cells `others` in order, `placed[i]` the value of others[i]. These
+// are the steps they share.
+//
+// The digits barred from others[j] by the cells placed before position k
+// that see it.
+function barredAt (sees, others, placed, k, j) {
+  let barred = 0
+  for (let i = 0; i < k; i++) if ((sees[others[i]] >> others[j]) & 1) barred |= 1 << placed[i]
+  return barred
+}
+
+// The memo key of a search state: position k, the largest value placed, and
+// each later cell's barred digits.
+function stateKey (sees, others, placed, k, top) {
+  let key = k + ':' + top
+  for (let j = k; j < others.length; j++) key += ',' + barredAt(sees, others, placed, k, j)
+  return key
+}
+
+// The largest value the next non-G cell may take under G's value v: it and
+// the largest placed so far (or, before any, a second cell at the lowest
+// digit) must sum below v.
+function mostOther (v, top, lo) {
+  return v - 1 - (top < 0 ? lo : top)
 }
 
 // The two largest of a list of numbers, summed; the list has at least two.
@@ -311,17 +335,11 @@ function lineHighSets (n, sees, lo, hi) {
     const memo = new Map()
     const descend = (k, top) => {
       if (k === others.length) return high.map(() => [0])
-      let key = k + ':' + top
-      for (let j = k; j < others.length; j++) {
-        let barred = 0
-        for (let i = 0; i < k; i++) if ((sees[others[i]] >> others[j]) & 1) barred |= 1 << placed[i]
-        key += ',' + barred
-      }
+      const key = stateKey(sees, others, placed, k, top)
       if (memo.has(key)) return memo.get(key)
       const c = others[k]
-      let barred = 0
-      for (let i = 0; i < k; i++) if ((sees[others[i]] >> c) & 1) barred |= 1 << placed[i]
-      const most = Math.min(hi, v - 1 - (top < 0 ? lo : top))
+      const barred = barredAt(sees, others, placed, k, k)
+      const most = Math.min(hi, mostOther(v, top, lo))
       let sets = null
       for (let x = lo; x <= most; x++) {
         if ((barred >> x) & 1) continue
@@ -365,39 +383,41 @@ function lineCaps (high, pos, lo, hi) {
   return caps
 }
 
-// A line past the enumeration cutoff gets a cheap cap instead: every cell of
-// `pos`, except that when 2t reaches the top digit two non-G cells of t or
-// more would sum to at least the top digit, so G and at most one other reach
-// t. Sound: an upper bound on every legal filling.
-function boundCaps (pos, lo, hi) {
+// A line past the enumeration cutoff gets a cheap cap instead, from `size`,
+// its number of cells in the house group: every one of them, except that when
+// 2t reaches the top digit two non-G cells of t or more would sum to at least
+// the top digit, so G and at most one other reach t. Sound: an upper bound on
+// every legal filling. Counted, not masked, since such a line can be longer
+// than a 32-bit mask.
+function boundCaps (size, lo, hi) {
   const caps = new Array(hi + 1).fill(0)
-  const size = bitCount(pos)
   for (let t = lo; t <= hi; t++) caps[t] = 2 * t >= hi ? Math.min(size, 2) : size
   return caps
 }
 
-// The groups the grouped count checks, latched on the first `update`, where
-// every house is registered (gotcha 6). They are built from full houses found
-// through the solver's seen-cell queries (`fullHousesThrough`), never from the
-// grid's geometry: a set of as many cells as there are digits, every two of
-// which see each other, holds every digit once whatever keeps them apart. A
-// house is a row or a column when its cells share one; every run of
-// consecutive row houses, and of column houses, is a group. Regions are the
-// other houses. When every region is a box, the boxes sharing a set of rows
-// make a band and those sharing a set of columns a stack, each one group (a
+// The house groups the grouped count checks, latched on the first `update`,
+// where every house is registered (gotcha 6). A house group is a set of full
+// houses checked together. They are built from full houses found through the
+// solver's seen-cell queries (`fullHousesThrough`), never from the grid's
+// geometry: a set of as many cells as there are digits, every two of which see
+// each other, holds every digit once whatever keeps them apart. A house is a
+// row or a column when its cells share one; every run of consecutive row
+// houses, and of column houses, is a house group. Regions are the other
+// houses. When every region is a box, the boxes sharing a set of rows make a
+// band and those sharing a set of columns a stack, each one house group (a
 // band whose cells a run of rows already covers is the same check, and is
-// skipped); otherwise each region is a group alone. A board with no full
-// house has no group.
+// skipped); otherwise each region is a house group alone, named after its
+// first cell. A board with no full house has none.
 //
-// Each group is { label, houses, off, parts, supply }: its name in a message,
-// how many houses it is made of, its cells on no line, its parts and its
-// supply. A part is { at, pos, caps, sees }, one per line with cells in the
-// group: `at` indexes `instance.groupLines`, `pos` masks the line's positions
-// inside the group, `caps[t]` is the line's cap there, and `sees` is the
-// line's seen masks, or null for a line past the enumeration cutoff.
-// `supply[t]` sums the parts' caps.
-function boardGroups (instance, puzzle, lo, hi) {
-  if (instance.groups) return instance.groups
+// Each is { label, houses, off, parts, supply }: its name in a message, how
+// many houses it is made of, its cells on no line, its parts and its supply.
+// A part is { at, pos, caps, sees }, one per line with cells in it: `at`
+// indexes `instance.groupLines`, `caps[t]` is the line's cap there, and for a
+// line the enumeration covers, `pos` masks its positions inside the house
+// group and `sees` holds its seen masks; past the cutoff both are null and the
+// line is never filtered. `supply[t]` sums the parts' caps.
+function houseGroups (instance, puzzle, lo, hi) {
+  if (instance.houseGroups) return instance.houseGroups
   const digitCount = hi - lo + 1
   const { width } = instance
   const rowsOf = cells => [...new Set(cells.map(c => Math.floor(c / width)))].sort((a, b) => a - b)
@@ -408,7 +428,7 @@ function boardGroups (instance, puzzle, lo, hi) {
   for (const cells of fullHousesThrough(puzzle, instance.cells, digitCount)) {
     if (rowsOf(cells).length === 1) rowHouses[rowsOf(cells)[0]] = cells
     else if (colsOf(cells).length === 1) colHouses[colsOf(cells)[0]] = cells
-    else regions.push({ name: `region ${regions.length + 1}`, cells })
+    else regions.push(cells)
   }
 
   const sets = []
@@ -428,52 +448,53 @@ function boardGroups (instance, puzzle, lo, hi) {
   }
   runs(rowHouses, 'row', 'rows')
   runs(colHouses, 'column', 'columns')
-  const isBox = ({ cells }) => rowsOf(cells).length * colsOf(cells).length === cells.length
+  const isBox = cells => rowsOf(cells).length * colsOf(cells).length === cells.length
   if (regions.every(isBox)) {
     for (const [span, kind] of [[rowsOf, 'rows'], [colsOf, 'columns']]) {
       const bySpan = new Map()
-      for (const region of regions) {
-        const at = span(region.cells)
+      for (const cells of regions) {
+        const at = span(cells)
         const key = `${at[0] + 1}-${at[at.length - 1] + 1}`
         if (!bySpan.has(key)) bySpan.set(key, [])
-        bySpan.get(key).push(region.cells)
+        bySpan.get(key).push(cells)
       }
       for (const [key, boxes] of bySpan) if (boxes.length > 1) add(`boxes in ${kind} ${key}`, boxes.length, boxes.flat())
     }
   } else {
-    for (const { name, cells } of regions) add(name, 1, cells)
+    for (const cells of regions) add(helpers.naming.getCageName('region', cells), 1, cells)
   }
 
-  const lines = instance.lines.map(line => ({ line })).filter(({ line }) => line.length >= 3)
-  const onLine = new Set(lines.flatMap(({ line }) => line))
-  const enumerable = lines.map(({ line }) => line.length <= enumerateMaxCells(digitCount))
-  const capsMemo = lines.map(() => new Map())
-  const highSets = lines.map((entry, at) => enumerable[at] ? lineHighSets(entry.line.length, seenMasks(entry, puzzle), lo, hi) : null)
-  instance.groups = sets.map(({ label, houses, cells }) => {
+  const lines = instance.lines.filter(line => line.length >= 3)
+  const onLine = new Set(lines.flat())
+  const sees = lines.map(line => line.length <= enumerateMaxCells(digitCount) ? seenMasks({ line }, puzzle) : null)
+  const highSets = lines.map((line, at) => sees[at] && lineHighSets(line.length, sees[at], lo, hi))
+  instance.houseGroups = sets.map(({ label, houses, cells }) => {
     const inGroup = new Set(cells)
     const parts = []
     const supply = new Array(hi + 1).fill(0)
-    lines.forEach((entry, at) => {
-      let pos = 0
-      entry.line.forEach((cell, i) => { if (inGroup.has(cell)) pos |= 1 << i })
-      if (pos === 0) return
-      if (!capsMemo[at].has(pos)) {
-        capsMemo[at].set(pos, enumerable[at]
-          ? lineCaps(highSets[at], pos, lo, hi)
-          : boundCaps(pos, lo, hi))
+    lines.forEach((line, at) => {
+      const inside = line.filter(cell => inGroup.has(cell)).length
+      if (inside === 0) return
+      let pos = null
+      let caps
+      if (sees[at]) {
+        pos = 0
+        line.forEach((cell, i) => { if (inGroup.has(cell)) pos |= 1 << i })
+        caps = lineCaps(highSets[at], pos, lo, hi)
+      } else {
+        caps = boundCaps(inside, lo, hi)
       }
-      const caps = capsMemo[at].get(pos)
       for (let t = lo; t <= hi; t++) supply[t] += caps[t]
-      parts.push({ at, pos, caps, sees: enumerable[at] ? entry.sees : null })
+      parts.push({ at, pos, caps, sees: sees[at] })
     })
     return { label, houses, off: cells.filter(c => !onLine.has(c)), parts, supply }
   })
-  instance.groupLines = lines.map(({ line }) => line)
-  return instance.groups
+  instance.groupLines = lines
+  return instance.houseGroups
 }
 
 // A line's support kept to the fillings that put its cap of t or more in the
-// group: enumerateSupport with `need`. The answer depends only on the line's
+// house group: enumerateSupport with `need`. The answer depends only on the line's
 // candidates, so each part keeps its last answer per t and reuses it while the
 // candidates stand.
 function filteredSupport (part, cand, lo, t) {
@@ -494,16 +515,16 @@ function boardSignature (masks) {
   return h
 }
 
-// The grouped count (#1014). A group of h full houses holds every digit h
-// times, so it needs h x (digits t and up) cells of t or more. A line supplies
-// at most its cap there (`lineCaps`), counted once however many of the
-// group's houses it crosses, and a cell on no line supplies 1 while it can
+// The grouped count (#1014). A house group of h full houses holds every digit
+// h times, so it needs h x (digits t and up) cells of t or more. A line
+// supplies at most its cap there (`lineCaps`), counted once however many of
+// the group's houses it crosses, and a cell on no line supplies 1 while it can
 // still hold t or more. Supply below demand refutes the state. Supply equal
 // to demand means every source delivers its most: a free cell that can reach
 // t loses its digits below t, and a line keeps only the fillings that put its
-// cap of t or more in the group (lines past the enumeration cutoff are left
-// alone). Sound: the true filling meets the demand exactly, and no source
-// supplies more than its bound, so at equality each meets its bound.
+// cap of t or more in the house group (lines past the enumeration cutoff are
+// left alone). Sound: the true filling meets the demand exactly, and no
+// source supplies more than its bound, so at equality each meets its bound.
 // Thresholds run from one above the lowest digit, which every cell reaches.
 function * groupCount (instance, puzzle) {
   const { minDigit: lo, maxDigit: hi } = helpers.digits
@@ -513,7 +534,7 @@ function * groupCount (instance, puzzle) {
   const masks = board.map(cell => puzzle.getCandidatesBitMask(cell))
   // A cell with no candidates means the board has already failed.
   if (masks.some(mask => mask === 0)) return
-  const groups = boardGroups(instance, puzzle, lo, hi)
+  const groups = houseGroups(instance, puzzle, lo, hi)
   if (groups.length === 0) return
   const sig = boardSignature(masks)
   if (sig === instance.sig) return

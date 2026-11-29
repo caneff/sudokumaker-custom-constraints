@@ -12,7 +12,7 @@
 // brute force over the candidates and the declared houses.
 
 import assert from 'assert'
-import { construct, installGlobals, makeIo, makeRng, makeSeeder, makePuzzle, fixpoint, fuzzSoundness, finishHarness, shuffle } from '../_shared/harness-lib.mjs'
+import { construct, installGlobals, makeIo, makeRng, makeSeeder, makePuzzle, fixpoint, fuzzSoundness, finishHarness, patchSource, shuffle } from '../_shared/harness-lib.mjs'
 import { greatestLineHolds, legalLine } from './fixture.mjs'
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -382,8 +382,12 @@ function gridLines (grid, n, kind) {
 // The boards the pools draw from: generated ones, and the five boards with a
 // known solution, the shipped one and the four LMD fixtures.
 const SEEDS = ['pin', 'pin', 'subset', 'full']
-const lineCount = { lines: 0, off: 0, states: 0 }
-function groupedPool (label, iters, board) {
+// How many states the grouped count's pools ran, and in how many it pruned a
+// cell on no line and a line cell: the coverage the last assertion asks for.
+const pruned = { states: 0, off: 0, lines: 0 }
+// `m` is the component module the pool runs: `mod`, or `longMod` below.
+function groupedPool (label, iters, board, m = mod) {
+  const seeded = []
   const res = fuzzSoundness(label, {
     iters,
     draw: () => {
@@ -397,21 +401,25 @@ function groupedPool (label, iters, board) {
         truth,
         seed: makeSeeder(rnd, range(lo, hi), SEEDS),
         houses,
-        parts: [{ mod, inst: inst ?? construct(mod, 'Greatest Line', lines, all, n) }],
+        parts: [{ mod: m, inst: inst ?? construct(m, 'Greatest Line', lines, all, n) }],
         note: `lines ${JSON.stringify(lines)}`,
-        inspect: p => {
-          const start = all.map(c => p._cand.get(c).size)
-          lineCount.states++
-          lineCount.pending = () => {
-            if (all.some(c => onLine.has(c) && p._cand.get(c).size < start[c])) lineCount.lines++
-            if (all.some(c => !onLine.has(c) && p._cand.get(c).size < start[c])) lineCount.off++
-          }
-        }
+        inspect: p => seeded.push({ p, onLine, start: all.map(c => p._cand.get(c).size) })
       }
     }
   })
+  // fuzzSoundness has run each seeded puzzle to its fixpoint by now.
+  for (const { p, onLine, start } of seeded) {
+    const shrank = c => p._cand.get(c).size < start[c]
+    pruned.states++
+    if (start.some((_, c) => !onLine.has(c) && shrank(c))) pruned.off++
+    if (start.some((_, c) => onLine.has(c) && shrank(c))) pruned.lines++
+  }
   return res
 }
+// The component with its enumeration cutoff at 3 cells for every range, so
+// the pools' lines of 4 to 6 cells take the long-line path: the cheap cap and
+// no support filtering at equality.
+const longMod = load('GreatestLineComponent.js', [], src => patchSource(src, /^const ENUMERATE_MAX_CELLS = .*$/m, 'const ENUMERATE_MAX_CELLS = [[Infinity, 3]]'))
 // `fires` false marks a pool where the grouped count must prune nothing: a
 // board with no full house gives it no group.
 const GENERATED = [
@@ -426,20 +434,19 @@ const GENERATED = [
   { h: 3, w: 3, lo: 1, kind: 'paths', layout: 'regions', irregular: true, iters: 200 },
   { h: 3, w: 3, lo: 1, kind: 'columns', small: true, iters: 300 },
   { h: 2, w: 3, lo: 1, kind: 'paths', layout: 'regions', small: true, iters: 300 },
-  { h: 3, w: 3, lo: 1, kind: 'columns', layout: 'none', small: true, fires: false, iters: 100 }
+  { h: 3, w: 3, lo: 1, kind: 'columns', layout: 'none', small: true, fires: false, iters: 100 },
+  { h: 4, w: 4, lo: 1, kind: 'paths', iters: 60 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', long: true, iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', long: true, iters: 300 },
+  { h: 4, w: 4, lo: 1, kind: 'paths', long: true, iters: 60 }
 ]
-// Each state's pruning is tallied by the next draw (and once after the pool),
-// since fuzzSoundness runs the fixpoint between `inspect` and the next draw.
-const tally = () => { if (lineCount.pending) lineCount.pending(); lineCount.pending = null }
-for (const { h, w, lo, kind, irregular = false, layout = 'all', small = false, fires = true, iters } of GENERATED) {
+for (const { h, w, lo, kind, irregular = false, layout = 'all', small = false, long = false, fires = true, iters } of GENERATED) {
   const n = h * w
-  const label = `grouped count ${kind}, houses: ${layout}${irregular ? ', irregular regions' : ''}${small ? ', small houses' : ''}, ${h}x${w} boxes, ${lo}-${lo + n - 1}`
+  const label = `grouped count ${kind}, houses: ${layout}${irregular ? ', irregular regions' : ''}${small ? ', small houses' : ''}${long ? ', long-line path' : ''}, ${h}x${w} boxes, ${lo}-${lo + n - 1}`
   const res = groupedPool(label, iters, () => {
-    tally()
     const truthGrid = solvedGrid(h, w, lo)
     return { truthGrid, houses: boardHouses(truthGrid, h, w, { irregular, layout, small }), lines: gridLines(truthGrid, n, kind), lo, hi: lo + n - 1, n }
-  })
-  tally()
+  }, long ? longMod : mod)
   bad += res.failures
   pools++
   if (fires) assert.ok(res.fired > 0, `${label}: never pruned, so the pool proves nothing`)
@@ -450,6 +457,8 @@ for (const { h, w, lo, kind, irregular = false, layout = 'all', small = false, f
 // A saved SudokuPad puzzle keeps the setter's solution in one of the two
 // places convert_sudokupad.py reads it from.
 const solutionOf = data => data.metadata?.solution ?? data.solution.join('')
+// The wire type of the regions constraint (docs/gotchas.md #9).
+const REGIONS = 1
 const shipped = JSON.parse(readFileSync(join(HERE, 'gen.json'), 'utf8'))
 const KNOWN = [
   { name: 'shipped board', link: 'PUZZLE_LINK.txt', solution: shipped.grid.join('') },
@@ -462,7 +471,7 @@ const KNOWN = [
 for (const { name, link, solution } of KNOWN) {
   const doc = decodeLinkFile(join(HERE, link)).puzzle
   const lines = doc.constraints.find(c => c.definition?.name === 'Greatest Line').input.groups.map(g => g.cells)
-  const regionOf = doc.constraints.find(c => c.type === 1).regions
+  const regionOf = doc.constraints.find(c => c.type === REGIONS).regions
   const houses = [
     ...range(0, 8).map(r => range(0, 8).map(c => r * 9 + c)),
     ...range(0, 8).map(c => range(0, 8).map(r => r * 9 + c)),
@@ -473,16 +482,14 @@ for (const { name, link, solution } of KNOWN) {
   installGlobals(1, 9)
   const inst = construct(mod, 'Greatest Line', lines, range(0, 80), 9)
   const res = groupedPool(`grouped count on ${name}`, 150, () => {
-    tally()
     return { truthGrid, houses, lines, lo: 1, hi: 9, n: 9, inst }
   })
-  tally()
   bad += res.failures
   pools++
   assert.ok(res.fired > 0, `grouped count on ${name}: never pruned, so the pool proves nothing`)
 }
-console.log('grouped count:', lineCount.states, 'states,', lineCount.off, 'pruned a cell on no line,', lineCount.lines, 'pruned a line cell')
-assert.ok(lineCount.off > 0 && lineCount.lines > 0, 'the grouped count never pruned a cell on no line, or never a line cell')
+console.log('grouped count:', pruned.states, 'states,', pruned.off, 'pruned a cell on no line,', pruned.lines, 'pruned a line cell')
+assert.ok(pruned.off > 0 && pruned.lines > 0, 'the grouped count never pruned a cell on no line, or never a line cell')
 
 console.log('GreatestLineComponent:', pools, 'pools,', bad, 'violations')
 finishHarness(bad === 0 && inexact === 0 && disagree === 0 && capsWrong === 0)
