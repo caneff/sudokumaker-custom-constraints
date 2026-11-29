@@ -9,6 +9,7 @@ numbers that decided it. Read this before trying a new one.
 | House high-digit step: in a full house the line enters, the line's cells hold at most k high digits (2d ≥ top digit), so when exactly the needed number of the house's other cells can go high, each must; components watch the whole board, line support cached on the line's candidates | kept (SHIP, Chris's ruling 2026-11-28) | soundness: 164 pools incl. a full-house pool, 0 violations; never-weaker fuzz passes | The Greatest Line 0.42× cold, 0.31× after-logical; the other four DNF → DNF (below) | LMD fixtures + eight-columns, 1-9 | #1007 |
 | Cutoff keyed on digits: enumerate up to `ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = 13` cells when the range has at most 9 digits; wider ranges keep 8 | kept (#1007) | 1-9, one call, every cell open: 13 cells at most 2.8 ms in contiguous house shapes, 15.3 ms with every third cell in one house (below) | The Greatest Line 0.75× cold, 400 → 0 ms after-logical; Dorlir's Line DNF → 100 ms cold, 0 ms after-logical; Olive Garden DNF → DNF | The Greatest Line, Dorlir's Line, Olive Garden (the fixtures with lines over 8 cells), 1-9 | #1007 |
 | Cutoff for wider ranges keyed on the digit count: `ENUMERATE_MAX_CELLS` becomes a table, 8 cells up to 16 digits, 6 up to 20, 5 up to 25, 4 above (it was 8 for every range over 9 digits) | kept (#1002 fix round) | one call, every cell open, the line inside one house: 1-16 8 cells 5.4 ms, 1-20 6 cells 5.8 ms, 1-25 5 cells 6.0 ms, 1-29 4 cells 1.7 ms (was 386.8 ms at 8 cells) (below) | none: no fixture has more than 9 digits | mock probe only; weaker than the frozen floor on lines of 5-8 cells above 16 digits, a range the never-weaker sweep does not draw | #1002 |
+| Grouped count: for each threshold t and each run of row or column houses (or box band, stack, or irregular region), refute when the lines' geometric caps plus the free cells that can reach t fall short of the group's demand, and at equality force the free cells and filter the lines' support; one board-level component in the same segment, houses found by seen-cell queries | kept (Chris's ruling 2026-11-29: "those are minor slowdowns compared to enabling new power", the new power being boards like eight columns refuted) | soundness: 186 pools, 0 violations; caps exact against brute force on 900 short lines; mock setup 7-36 ms (groups and caps), first sweep up to 100 ms on Dorlir's Line's two 13-cell lines, later sweeps under 0.25 ms | NO SHIP on all three boards that finish: shipped 1.67× cold, The Greatest Line 1.33× cold, Dorlir's Line 2.00× cold and 0 → 100 ms after-logical; Quartet and Olive Garden DNF → DNF; eight columns DNF → refuted (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1014 |
 
 ## The fallback threshold
 
@@ -173,4 +174,109 @@ can still go high. The step that board needs works across
 lines: rows 2-4 (1-based) each cross all 8 lines, and every line needs one
 high greatest cell. A per-line component cannot see that. The board also has
 no solution: CP-SAT finds it infeasible (`build_fixtures.test.py`), so the
-app has to rule out every filling.
+app has to rule out every filling. #1014 builds that step across lines: the grouped
+count below.
+
+## The grouped count (#1014)
+
+Kept (Chris's ruling 2026-11-29): "those are minor slowdowns compared to enabling new power". The new power is refuting
+boards like eight columns without search. The `just time` rows it ships
+against, verbatim:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line | 600ms | 1000ms | 1.67 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 300ms | 400ms | 1.33 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) | 100ms | 200ms | 2.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 0ms | 100ms | ∞ | FAIL |
+two-row rule: NO SHIP
+```
+
+The README's `### Grouped count (#1014)` holds them as a table.
+
+**What it does to the boards.** In Node, through the solver bundle's
+logical steps (a throwaway probe, 2026-11-29): eight columns is refused at
+setup with "rows 1-5 need 30 digits of 4 or more; the lines and free cells
+can hold at most 29", and Olive Garden, which the committed code's logic
+leaves fully open, now finishes by logic alone. The Node run decoded the
+committed fixture, its black dot (the ratio-dot constraint) included.
+
+The recorded app agrees (2026-11-29, v2026.10.05-a3aef4c, the committed
+fixture link with #1014's final code): its own logical solver (AutoStep)
+fills all 81 cells of Olive Garden in 4.0 s wall clock, readout "✨ Solved"
+"took 2.6s", no console error, to the setter's recorded solution; the
+screenshot shows the full grid and the black dot between R5C3 (6) and R5C4
+(3). Its after-logical row, timed alone with `app-solve.mjs <link> 3
+ShowCandidates --after-logical`:
+
+```
+examples/greatest-line/timing-fixture-olive-garden.txt  (ShowCandidates, after-logical, non-deterministic OFF, 3 reps)
+  first 0ms  unique 0ms  sum 0ms  [unique]  load 8.56->8.49
+  first 100ms  unique 0ms  sum 100ms  [unique]  load 8.49->8.27
+  first 100ms  unique 0ms  sum 100ms  [unique]  load 8.27->8.74
+  MEDIAN first 100ms  unique 0ms  sum 100ms  over 3/3 reps
+```
+
+From cold, under the "Find all solutions" search that `just time` reads,
+Olive Garden's candidate still times out (below), and eight columns' refusal
+prints "This puzzle is broken: <the message>" 57 ms after the click, a text
+the driver did not read as a verdict until #1020.
+
+**Why it costs time where it does.** On the mock, one-off setup (finding the
+houses, building the groups and each line's caps) takes 7-36 ms per board;
+the first sweep on Dorlir's Line takes about 100 ms more, from the support
+filtering on its two 13-cell lines at equality. Later sweeps take under
+0.25 ms, and the board signature skips unchanged states. The boards that
+finish solve in 100-600 ms, so that fixed cost is most of the measured
+slowdown.
+
+**Caps.** A first version searched each line once per group mask (142 masks
+on Dorlir's Line, 260 ms); one search per line for the maximal sets of cells
+that reach each t together, with G fixed at the top digit, brought that to
+36 ms. A cut that stopped a filtered branch once its remaining group cells
+could not reach the count gained nothing on Dorlir's Line (108 → 114 ms) and
+was taken out.
+
+**Eight columns.** The first candidate run, on the driver before #1020,
+refused:
+
+```
+time-link: app-solve.mjs: .scratch/links/A-timing-fixture-eight-columns.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+On the #1020 driver (`main` at 87919701), `just time` refused on its
+baseline's cold DNF:
+
+```
+RuntimeError: app-solve.mjs: /tmp/tmp6yquythq/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+and the candidate, in its pair with the house step removed, read refuted on
+both rows:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-eight-columns.txt (a) vs B-timing-fixture-eight-columns.txt (b) cold | refuted (no time) | refuted (no time) | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-eight-columns.txt (a) vs B-timing-fixture-eight-columns.txt (b) after-logical | refuted (no time) | refuted (no time) | — | — |
+```
+
+So eight columns goes DNF → refuted: the board the grouped count was built
+for.
+
+**The house step beside it** (decision 6; kept, Chris's ruling
+2026-11-29). Removing the #1007 step from the
+candidate: The Greatest Line 500 → 4500 ms cold (b/a 9.00) and 100 → 0 ms
+after-logical, the shipped board and Dorlir's Line 1.00. Quartet, Olive
+Garden and eight columns refused, the candidate side first:
+
+```
+time-link: app-solve.mjs: .scratch/links/A-timing-fixture-eight-columns.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+time-link: app-solve.mjs: .scratch/links/A-timing-fixture-quartet.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+time-link: app-solve.mjs: .scratch/links/A-timing-fixture-olive-garden.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+The first eight-columns run carried the driver's busy-load warning (load
+19.3) and the pair's run did too (16.2 to 28.6); a refusal is a refusal
+under any load. No row with a time carried one.

@@ -10,6 +10,11 @@
 //! The line is bare (docs/line-contract.md): digits may repeat wherever sudoku
 //! allows. Two line cells hold different digits only when the solver says they
 //! see each other. The digit range comes from `helpers.digits`.
+//!
+//! The same segment has a second role, the board-level grouped count (#1014):
+//! main.js registers one more component with every line and the board's width,
+//! and that one counts high digits across house groups, runs of rows and
+//! columns among them (see `groupCount`). It is one segment so that `just time` swaps both roles.
 
 // The longest line the component enumerates, keyed on the range's digit
 // count as [most digits, most cells]; a longer line gets the min/max check.
@@ -32,7 +37,17 @@ function getAffectedCells (line, watch = line) {
   return watch
 }
 
-function setParams (instance, line) {
+// A line component gets (line, watch). The board-level component gets
+// (lines, board, width): every drawn group's cells and the board's row
+// length; the width is what marks that role, and `instance.lines` is what
+// `update` and `validate` read it from.
+function setParams (instance, cells, watch, width) {
+  if (width !== undefined) {
+    instance.lines = cells
+    instance.width = width
+    return
+  }
+  const line = cells
   instance.line = line
   if (line.length < 3) {
     console.warn(`Greatest Line: a line needs at least 3 cells; the group of ${line.length} is left unchecked`)
@@ -94,7 +109,12 @@ function seenMasks (instance, puzzle) {
 //
 // Sound: the true filling is legal, so the search reaches it with the true G
 // and v, every step admits the true value, and each cell's true digit is kept.
-function enumerateSupport (instance, cand, sees, lo) {
+//
+// `need`, when given as { pos, t, count }, keeps only the fillings that put
+// exactly `count` digits of t or more in the line positions of the mask
+// `pos`; the count placed so far joins the memo key. The grouped count passes
+// it when a line must deliver its most (`groupCount`).
+function enumerateSupport (cand, sees, lo, need = null) {
   const n = cand.length
   const keep = cand.map(() => 0)
   const asG = cand.map(() => 0)
@@ -105,26 +125,21 @@ function enumerateSupport (instance, cand, sees, lo) {
       const v = lowBit(mg)
       const placed = others.map(() => -1)
       const memo = new Map()
-      const descend = (k, top) => {
-        if (k === others.length) return true
-        let key = k + ':' + top
-        for (let j = k; j < others.length; j++) {
-          let barred = 0
-          for (let i = 0; i < k; i++) if ((sees[others[i]] >> others[j]) & 1) barred |= 1 << placed[i]
-          key += ',' + barred
-        }
+      const counts = (i, x) => (need !== null && ((need.pos >> i) & 1) === 1 && x >= need.t ? 1 : 0)
+      const descend = (k, top, cnt) => {
+        if (k === others.length) return need === null || cnt === need.count
+        const key = stateKey(sees, others, placed, k, top) + ':' + cnt
         const known = memo.get(key)
         if (known !== undefined) return known
         const c = others[k]
-        let barred = 0
-        for (let i = 0; i < k; i++) if ((sees[others[i]] >> c) & 1) barred |= 1 << placed[i]
-        const cap = v - 1 - (top < 0 ? lo : top)
+        const barred = barredAt(sees, others, placed, k, k)
+        const cap = mostOther(v, top, lo)
         const capMask = cap < 0 ? 0 : (cap >= 30 ? -1 : (1 << (cap + 1)) - 1)
         let ok = false
         for (let m = cand[c] & ~barred & capMask; m !== 0; m &= m - 1) {
           const x = lowBit(m)
           placed[k] = x
-          if (descend(k + 1, Math.max(top, x))) {
+          if (descend(k + 1, Math.max(top, x), cnt + counts(c, x))) {
             ok = true
             keep[c] |= 1 << x
           }
@@ -133,13 +148,40 @@ function enumerateSupport (instance, cand, sees, lo) {
         memo.set(key, ok)
         return ok
       }
-      if (descend(0, -1)) {
+      if (descend(0, -1, counts(g, v))) {
         keep[g] |= 1 << v
         asG[g] |= 1 << v
       }
     }
   }
   return { keep, asG }
+}
+
+// The two searches below (`enumerateSupport`, `lineHighSets`) fill a line's
+// non-G cells `others` in order, `placed[i]` the value of others[i]. These
+// are the steps they share.
+//
+// The digits barred from others[j] by the cells placed before position k
+// that see it.
+function barredAt (sees, others, placed, k, j) {
+  let barred = 0
+  for (let i = 0; i < k; i++) if ((sees[others[i]] >> others[j]) & 1) barred |= 1 << placed[i]
+  return barred
+}
+
+// The memo key of a search state: position k, the largest value placed, and
+// each later cell's barred digits.
+function stateKey (sees, others, placed, k, top) {
+  let key = k + ':' + top
+  for (let j = k; j < others.length; j++) key += ',' + barredAt(sees, others, placed, k, j)
+  return key
+}
+
+// The largest value the next non-G cell may take under G's value v: it and
+// the largest placed so far (or, before any, a second cell at the lowest
+// digit) must sum below v.
+function mostOther (v, top, lo) {
+  return v - 1 - (top < 0 ? lo : top)
 }
 
 // The two largest of a list of numbers, summed; the list has at least two.
@@ -181,43 +223,51 @@ function boundSupport (cand) {
   return { keep, asG: keep }
 }
 
-// The full houses the line enters, as { pos, rest }: the line positions inside
-// the house and the house's cells off the line. Found through the solver's
-// public seen-cell queries: for a line cell c and a cell x it sees, the
-// candidate is c, x and every cell both see. It is kept when it holds exactly
-// as many cells as there are digits and every two of its cells see each other:
-// such cells hold every digit exactly once, a full house, whatever constraint
-// keeps them apart. A row, a column or a region is found from any two of its
-// cells that share no other house. A house this misses only weakens the step.
-// Read from `update`, where every house is registered (gotcha 6), and latched
-// like `seenMasks`.
-function lineHouses (instance, puzzle, digitCount) {
-  if (instance.houses) return instance.houses
-  const at = new Map(instance.line.map((cell, i) => [cell, i]))
+// The full houses through the cells of `starts`, each a list of cell ids.
+// Found through the solver's public seen-cell queries: for a cell c and a cell
+// x it sees, the candidate is c, x and every cell both see. It is kept when it
+// holds exactly as many cells as there are digits and every two of its cells
+// see each other: such cells hold every digit exactly once, a full house,
+// whatever constraint keeps them apart. A row, a column or a region is found
+// from any two of its cells that share no other house. A house this misses
+// only weakens the steps that read it. Called from `update`, where every
+// house is registered (gotcha 6), and latched by its callers.
+function fullHousesThrough (puzzle, starts, digitCount) {
   const seen = new Map()
   const seenBy = cell => {
     if (!seen.has(cell)) seen.set(cell, puzzle.getCellsSeenByCell(cell))
     return seen.get(cell)
   }
   const houses = new Map()
-  for (const c of instance.line) {
+  for (const c of starts) {
     const sc = seenBy(c)
     for (const x of sc) {
       const cells = [c, x]
       for (const y of seenBy(x)) if (y !== c && sc.has(y)) cells.push(y)
       if (cells.length !== digitCount) continue
-      const key = [...cells].sort((a, b) => a - b).join()
+      cells.sort((a, b) => a - b)
+      const key = cells.join()
       if (houses.has(key) || !puzzle.getCellsSeeEachOther(cells)) continue
-      let pos = 0
-      const rest = []
-      for (const cell of cells) {
-        if (at.has(cell)) pos |= 1 << at.get(cell)
-        else rest.push(cell)
-      }
-      houses.set(key, { pos, rest })
+      houses.set(key, cells)
     }
   }
-  instance.houses = [...houses.values()]
+  return [...houses.values()]
+}
+
+// The full houses the line enters, as { pos, rest }: the line positions inside
+// the house and the house's cells off the line. Latched like `seenMasks`.
+function lineHouses (instance, puzzle, digitCount) {
+  if (instance.houses) return instance.houses
+  const at = new Map(instance.line.map((cell, i) => [cell, i]))
+  instance.houses = fullHousesThrough(puzzle, instance.line, digitCount).map(cells => {
+    let pos = 0
+    const rest = []
+    for (const cell of cells) {
+      if (at.has(cell)) pos |= 1 << at.get(cell)
+      else rest.push(cell)
+    }
+    return { pos, rest }
+  })
   return instance.houses
 }
 
@@ -264,7 +314,278 @@ function * houseHighDigits (houses, line, keep, asG, puzzle, lo, hi) {
   }
 }
 
+// The cells of a line that can reach a threshold together (#1014): for each
+// t, `high[t]` lists the maximal sets, as bitmasks over line positions, of
+// cells that all hold t or more in one legal filling, every cell open and
+// seen cells kept distinct. Geometry and the digit range alone fix them, so
+// they are found once per line. The search is enumerateSupport's, by G,
+// memoized on the same state; each state returns, per t, the maximal sets of
+// its further cells. G is searched at the top digit only: raising G keeps a
+// legal filling legal (every other cell stays below it) and adds no cell
+// below any t. Sound: the true filling, with G raised to the top digit, is one
+// of those searched, so its cells of t or more lie inside some listed set.
+function lineHighSets (n, sees, lo, hi) {
+  const v = hi
+  const high = []
+  for (let t = 0; t <= hi; t++) high.push([])
+  for (let g = 0; g < n; g++) {
+    const others = []
+    for (let i = 0; i < n; i++) if (i !== g) others.push(i)
+    const placed = others.map(() => -1)
+    const memo = new Map()
+    const descend = (k, top) => {
+      if (k === others.length) return high.map(() => [0])
+      const key = stateKey(sees, others, placed, k, top)
+      if (memo.has(key)) return memo.get(key)
+      const c = others[k]
+      const barred = barredAt(sees, others, placed, k, k)
+      const most = Math.min(hi, mostOther(v, top, lo))
+      let sets = null
+      for (let x = lo; x <= most; x++) {
+        if ((barred >> x) & 1) continue
+        placed[k] = x
+        const rest = descend(k + 1, Math.max(top, x))
+        if (rest === null) continue
+        sets ??= high.map(() => [])
+        for (let t = lo; t <= hi; t++) {
+          for (const m of rest[t]) sets[t].push(x >= t ? m | (1 << c) : m)
+        }
+      }
+      placed[k] = -1
+      if (sets !== null) for (let t = lo; t <= hi; t++) sets[t] = maximalSets(sets[t])
+      memo.set(key, sets)
+      return sets
+    }
+    const rest = descend(0, -1)
+    if (rest === null) continue
+    for (let t = lo; t <= hi; t++) high[t].push(...rest[t].map(m => m | (1 << g)))
+  }
+  for (let t = lo; t <= hi; t++) high[t] = maximalSets(high[t])
+  return high
+}
+
+// The masks of `masks` that no other mask of it contains, each once.
+function maximalSets (masks) {
+  const unique = [...new Set(masks)].sort((a, b) => bitCount(b) - bitCount(a))
+  const out = []
+  for (const m of unique) if (!out.some(o => (o & m) === m)) out.push(m)
+  return out
+}
+
+// The grouped count's caps for the line positions `pos` of one line: for each
+// t, the most cells of `pos` that hold t or more at once, read off the line's
+// maximal sets.
+function lineCaps (high, pos, lo, hi) {
+  const caps = new Array(hi + 1).fill(0)
+  for (let t = lo; t <= hi; t++) {
+    for (const m of high[t]) caps[t] = Math.max(caps[t], bitCount(m & pos))
+  }
+  return caps
+}
+
+// A line past the enumeration cutoff gets a cheap cap instead, from `size`,
+// its number of cells in the house group: every one of them, except that when
+// 2t reaches the top digit two non-G cells of t or more would sum to at least
+// the top digit, so G and at most one other reach t. Sound: an upper bound on
+// every legal filling. Counted, not masked, since such a line can be longer
+// than a 32-bit mask.
+function boundCaps (size, lo, hi) {
+  const caps = new Array(hi + 1).fill(0)
+  for (let t = lo; t <= hi; t++) caps[t] = 2 * t >= hi ? Math.min(size, 2) : size
+  return caps
+}
+
+// The house groups the grouped count checks, latched on the first `update`,
+// where every house is registered (gotcha 6). A house group is a set of full
+// houses checked together. They are built from full houses found through the
+// solver's seen-cell queries (`fullHousesThrough`), never from the grid's
+// geometry: a set of as many cells as there are digits, every two of which see
+// each other, holds every digit once whatever keeps them apart. A house is a
+// row or a column when its cells share one; every run of consecutive row
+// houses, and of column houses, is a house group. Regions are the other
+// houses. When every region is a box, the boxes sharing a set of rows make a
+// band and those sharing a set of columns a stack, each one house group (a
+// band whose cells a run of rows already covers is the same check, and is
+// skipped); otherwise each region is a house group alone, named after its
+// first cell. A board with no full house has none.
+//
+// Each is { label, houses, off, parts, supply }: its name in a message, how
+// many houses it is made of, its cells on no line, its parts and its supply.
+// A part is { at, pos, caps, sees }, one per line with cells in it: `at`
+// indexes `instance.groupLines`, `caps[t]` is the line's cap there, and for a
+// line the enumeration covers, `pos` masks its positions inside the house
+// group and `sees` holds its seen masks; past the cutoff both are null and the
+// line is never filtered. `supply[t]` sums the parts' caps.
+function houseGroups (instance, puzzle, lo, hi) {
+  if (instance.houseGroups) return instance.houseGroups
+  const digitCount = hi - lo + 1
+  const { width } = instance
+  const rowsOf = cells => [...new Set(cells.map(c => Math.floor(c / width)))].sort((a, b) => a - b)
+  const colsOf = cells => [...new Set(cells.map(c => c % width))].sort((a, b) => a - b)
+  const rowHouses = []
+  const colHouses = []
+  const regions = []
+  for (const cells of fullHousesThrough(puzzle, instance.cells, digitCount)) {
+    if (rowsOf(cells).length === 1) rowHouses[rowsOf(cells)[0]] = cells
+    else if (colsOf(cells).length === 1) colHouses[colsOf(cells)[0]] = cells
+    else regions.push(cells)
+  }
+
+  const sets = []
+  const seen = new Set()
+  const add = (label, houses, cells) => {
+    const key = [...cells].sort((a, b) => a - b).join()
+    if (seen.has(key)) return
+    seen.add(key)
+    sets.push({ label, houses, cells })
+  }
+  const runs = (houses, one, many) => {
+    for (let a = 0; a < houses.length; a++) {
+      for (let b = a; b < houses.length && houses[b]; b++) {
+        add(a === b ? `${one} ${a + 1}` : `${many} ${a + 1}-${b + 1}`, b - a + 1, houses.slice(a, b + 1).flat())
+      }
+    }
+  }
+  runs(rowHouses, 'row', 'rows')
+  runs(colHouses, 'column', 'columns')
+  const isBox = cells => rowsOf(cells).length * colsOf(cells).length === cells.length
+  if (regions.every(isBox)) {
+    for (const [span, kind] of [[rowsOf, 'rows'], [colsOf, 'columns']]) {
+      const bySpan = new Map()
+      for (const cells of regions) {
+        const at = span(cells)
+        const key = `${at[0] + 1}-${at[at.length - 1] + 1}`
+        if (!bySpan.has(key)) bySpan.set(key, [])
+        bySpan.get(key).push(cells)
+      }
+      for (const [key, boxes] of bySpan) if (boxes.length > 1) add(`boxes in ${kind} ${key}`, boxes.length, boxes.flat())
+    }
+  } else {
+    for (const cells of regions) add(helpers.naming.getCageName('region', cells), 1, cells)
+  }
+
+  const lines = instance.lines.filter(line => line.length >= 3)
+  const onLine = new Set(lines.flat())
+  const sees = lines.map(line => line.length <= enumerateMaxCells(digitCount) ? seenMasks({ line }, puzzle) : null)
+  const highSets = lines.map((line, at) => sees[at] && lineHighSets(line.length, sees[at], lo, hi))
+  instance.houseGroups = sets.map(({ label, houses, cells }) => {
+    const inGroup = new Set(cells)
+    const parts = []
+    const supply = new Array(hi + 1).fill(0)
+    lines.forEach((line, at) => {
+      const inside = line.filter(cell => inGroup.has(cell)).length
+      if (inside === 0) return
+      let pos = null
+      let caps
+      if (sees[at]) {
+        pos = 0
+        line.forEach((cell, i) => { if (inGroup.has(cell)) pos |= 1 << i })
+        caps = lineCaps(highSets[at], pos, lo, hi)
+      } else {
+        caps = boundCaps(inside, lo, hi)
+      }
+      for (let t = lo; t <= hi; t++) supply[t] += caps[t]
+      parts.push({ at, pos, caps, sees: sees[at] })
+    })
+    return { label, houses, off: cells.filter(c => !onLine.has(c)), parts, supply }
+  })
+  instance.groupLines = lines
+  return instance.houseGroups
+}
+
+// A line's support kept to the fillings that put its cap of t or more in the
+// house group: enumerateSupport with `need`. The answer depends only on the line's
+// candidates, so each part keeps its last answer per t and reuses it while the
+// candidates stand.
+function filteredSupport (part, cand, lo, t) {
+  const key = cand.join()
+  part.filtered ??= new Map()
+  const last = part.filtered.get(t)
+  if (last && last.key === key) return last.support
+  const support = enumerateSupport(cand, part.sees, lo, { pos: part.pos, t, count: part.caps[t] })
+  part.filtered.set(t, { key, support })
+  return support
+}
+
+// A 32-bit hash of the board's candidate masks, the state the grouped count
+// reads. A collision skips one sweep: a lost deduction, never an unsound one.
+function boardSignature (masks) {
+  let h = 0
+  for (const m of masks) h = (Math.imul(h, 31) + m) | 0
+  return h
+}
+
+// The grouped count (#1014). A house group of h full houses holds every digit
+// h times, so it needs h x (digits t and up) cells of t or more. A line
+// supplies at most its cap there (`lineCaps`), counted once however many of
+// the group's houses it crosses, and a cell on no line supplies 1 while it can
+// still hold t or more. Supply below demand refutes the state. Supply equal
+// to demand means every source delivers its most: a free cell that can reach
+// t loses its digits below t, and a line keeps only the fillings that put its
+// cap of t or more in the house group (lines past the enumeration cutoff are
+// left alone). Sound: the true filling meets the demand exactly, and no
+// source supplies more than its bound, so at equality each meets its bound.
+// Thresholds run from one above the lowest digit, which every cell reaches.
+function * groupCount (instance, puzzle) {
+  const { minDigit: lo, maxDigit: hi } = helpers.digits
+  // main.js numbers the board 0 to width x height - 1, so a cell id indexes
+  // `masks` and `top` directly.
+  const board = instance.cells
+  const masks = board.map(cell => puzzle.getCandidatesBitMask(cell))
+  // A cell with no candidates means the board has already failed.
+  if (masks.some(mask => mask === 0)) return
+  const groups = houseGroups(instance, puzzle, lo, hi)
+  if (groups.length === 0) return
+  const sig = boardSignature(masks)
+  if (sig === instance.sig) return
+  const top = masks.map(highBit)
+  let changed = false
+  for (const { label, houses, off, parts, supply } of groups) {
+    const needs = `${label} ${houses > 1 ? 'need' : 'needs'}`
+    const reach = new Array(hi + 2).fill(0)
+    for (const cell of off) reach[top[cell]]++
+    for (let t = hi - 1; t >= lo; t--) reach[t] += reach[t + 1]
+    for (let t = lo + 1; t <= hi; t++) {
+      const demand = houses * (hi - t + 1)
+      const most = supply[t] + reach[t]
+      if (most < demand) {
+        yield puzzle.stop(`${needs} ${demand} digits of ${t} or more; the lines and free cells can hold at most ${most}`)
+        return
+      }
+      if (most > demand) continue
+      const below = (1 << t) - 1
+      for (const cell of off) {
+        if (top[cell] < t) continue
+        const change = removal(puzzle, masks[cell] & below, cell)
+        if (change) { changed = true; yield change }
+      }
+      for (const part of parts) {
+        const { at, caps, sees } = part
+        if (sees === null || caps[t] === 0) continue
+        const line = instance.groupLines[at]
+        const cand = line.map(cell => masks[cell])
+        const { keep } = filteredSupport(part, cand, lo, t)
+        if (keep.every(mask => mask === 0)) {
+          yield puzzle.stop(`${needs} ${demand} digits of ${t} or more, and ${helpers.naming.getCageName('Greatest Line', line)} cannot put its ${caps[t]} there`)
+          return
+        }
+        for (let i = 0; i < line.length; i++) {
+          const change = removal(puzzle, cand[i] & ~keep[i], line[i])
+          if (change) { changed = true; yield change }
+        }
+      }
+    }
+  }
+  // Only a sweep that changed nothing is memoized: one that pruned may find
+  // more on the state it left, and one that stopped returned above.
+  if (!changed) instance.sig = sig
+}
+
 function * update (instance, puzzle) {
+  if (instance.lines) {
+    yield * groupCount(instance, puzzle)
+    return
+  }
   const { line } = instance
   if (line.length < 3) return
   const cand = line.map(cell => puzzle.getCandidatesBitMask(cell))
@@ -277,7 +598,7 @@ function * update (instance, puzzle) {
   if (instance.supportKey !== key) {
     instance.support = line.length > enumerateMaxCells(hi - lo + 1)
       ? boundSupport(cand)
-      : enumerateSupport(instance, cand, seenMasks(instance, puzzle), lo)
+      : enumerateSupport(cand, seenMasks(instance, puzzle), lo)
     instance.supportKey = key
   }
   const { keep, asG } = instance.support
@@ -294,7 +615,9 @@ function * update (instance, puzzle) {
 
 function validate (instance, puzzle) {
   const { line } = instance
-  if (line.length < 3) return true
+  // The board-level component checks nothing a full grid can break: each line
+  // validates itself.
+  if (instance.lines || line.length < 3) return true
   const digits = []
   for (const cell of line) {
     if (!puzzle.hasValue(cell)) return true

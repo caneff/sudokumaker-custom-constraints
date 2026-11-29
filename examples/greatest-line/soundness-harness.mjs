@@ -12,13 +12,16 @@
 // brute force over the candidates and the declared houses.
 
 import assert from 'assert'
-import { construct, installGlobals, makeIo, makeRng, makeSeeder, makePuzzle, fixpoint, fuzzSoundness, finishHarness, shuffle } from '../_shared/harness-lib.mjs'
+import { construct, installGlobals, makeIo, makeRng, makeSeeder, makePuzzle, fixpoint, fuzzSoundness, finishHarness, patchSource, shuffle } from '../_shared/harness-lib.mjs'
 import { greatestLineHolds, legalLine } from './fixture.mjs'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { decodeLinkFile } from '../_shared/bundle-solve-lib.mjs'
 
 const HERE = import.meta.dirname
 const { load } = makeIo(HERE)
 const { rnd, pick } = makeRng(1004)
-const mod = load('GreatestLineComponent.js', ['enumerateMaxCells'])
+const mod = load('GreatestLineComponent.js', ['enumerateMaxCells', 'lineHighSets', 'lineCaps'])
 // The enumeration cutoff the component uses for the range lo..hi.
 const thresholdFor = (lo, hi) => mod.enumerateMaxCells(hi - lo + 1)
 
@@ -249,5 +252,244 @@ for (const [lo, hi] of [[1, 9], [0, 8], [1, 16]]) {
 }
 console.log('update/validate agreement on filled lines:', runs, 'lines,', disagree, 'disagreements')
 
+// The grouped count's caps (#1014) against brute force: for a short line with
+// random seen pairs and a random set of positions, the most of those
+// positions that hold t or more at once over every legal filling, every cell
+// open. A cap below the brute-force answer is unsound; one above is weaker
+// than the exact search claims.
+function bruteCaps (n, sees, pos, lo, hi) {
+  const caps = new Array(hi + 1).fill(0)
+  const vals = new Array(n)
+  const walk = i => {
+    if (i === n) {
+      if (!greatestLineHolds(vals)) return
+      for (let t = lo; t <= hi; t++) {
+        let k = 0
+        for (let j = 0; j < n; j++) if (((pos >> j) & 1) && vals[j] >= t) k++
+        caps[t] = Math.max(caps[t], k)
+      }
+      return
+    }
+    for (let v = lo; v <= hi; v++) {
+      let clash = false
+      for (let j = 0; j < i; j++) if (((sees[i] >> j) & 1) && vals[j] === v) clash = true
+      if (clash) continue
+      vals[i] = v
+      walk(i + 1)
+    }
+  }
+  walk(0)
+  return caps
+}
+let capsWrong = 0
+let capsRuns = 0
+for (const [lo, hi] of [[1, 9], [1, 6], [0, 8]]) {
+  installGlobals(lo, hi)
+  for (let iter = 0; iter < 300; iter++) {
+    const n = 3 + ((rnd() * 3) | 0)
+    const sees = new Array(n).fill(0)
+    const density = rnd()
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) if (rnd() < density) { sees[i] |= 1 << j; sees[j] |= 1 << i }
+    }
+    const pos = 1 + ((rnd() * ((1 << n) - 1)) | 0)
+    const got = mod.lineCaps(mod.lineHighSets(n, sees, lo, hi), pos, lo, hi).slice(lo).join()
+    const want = bruteCaps(n, sees, pos, lo, hi).slice(lo).join()
+    capsRuns++
+    if (got !== want) {
+      capsWrong++
+      if (capsWrong <= 5) console.log('caps differ', { n, sees, pos, lo, hi, got, want })
+    }
+  }
+}
+console.log('grouped-count caps against brute force:', capsRuns, 'lines,', capsWrong, 'differ')
+
+// The grouped count (#1014) on whole boards. A solved grid of h x w boxes
+// (digits lo.. lo + hw - 1) is the truth: a pattern grid shuffled by digit,
+// by rows within a band, by bands, by columns within a stack and by stacks.
+function solvedGrid (h, w, lo) {
+  const n = h * w
+  const order = (groups, size) => shuffle(rnd, range(0, groups - 1)).flatMap(g => shuffle(rnd, range(0, size - 1)).map(i => g * size + i))
+  const rows = order(w, h)
+  const cols = order(h, w)
+  const digit = shuffle(rnd, range(lo, lo + n - 1))
+  return rows.flatMap(r => cols.map(c => digit[(w * (r % h) + Math.floor(r / h) + c) % n]))
+}
+// The board's houses. `layout` 'all' declares rows, columns and regions;
+// 'regions' only the regions, an isofill-shaped board with no row or column
+// house; 'none' nothing. Regions are the boxes, or with `irregular` the boxes
+// after a few swaps of two cells holding one digit in different boxes, so
+// every region still holds each digit once. `small` adds two houses smaller
+// than the digit count: a few cells of one row, and of one column, all
+// different in the truth, whose demand the grouped count cannot know.
+function boardHouses (grid, h, w, { irregular, layout, small }) {
+  const n = h * w
+  const rows = range(0, n - 1).map(r => range(0, n - 1).map(c => r * n + c))
+  const cols = range(0, n - 1).map(c => range(0, n - 1).map(r => r * n + c))
+  const box = range(0, n * n - 1).map(c => Math.floor(Math.floor(c / n) / h) * h + Math.floor((c % n) / w))
+  if (irregular) {
+    for (let k = 0; k < 2 * n; k++) {
+      const a = (rnd() * n * n) | 0
+      const near = range(0, n * n - 1).filter(b => grid[b] === grid[a] && box[b] !== box[a])
+      if (near.length === 0) continue
+      const b = pick(near)
+      ;[box[a], box[b]] = [box[b], box[a]]
+    }
+  }
+  const regions = range(0, n - 1).map(k => range(0, n * n - 1).filter(c => box[c] === k))
+  const extra = small ? [pick(rows), pick(cols)].map(house => shuffle(rnd, house.slice()).slice(0, n - 2)) : []
+  if (layout === 'none') return extra
+  return [...(layout === 'all' ? [...rows, ...cols] : []), ...regions, ...extra]
+}
+// Lines that hold the rule on the grid. 'columns': runs of 3 or 4 cells down
+// a column, eight columns' geometry. 'paths': king-move paths of 3 to 6 cells.
+// Lines share no cell.
+function gridLines (grid, n, kind) {
+  const used = new Set()
+  const lines = []
+  const tries = kind === 'columns' ? 4 * n : 30 * n
+  for (let k = 0; k < tries && lines.length < n + 3; k++) {
+    let line
+    if (kind === 'columns') {
+      const len = 3 + ((rnd() * 2) | 0)
+      const c = (rnd() * n) | 0
+      const r0 = (rnd() * (n - len + 1)) | 0
+      line = range(r0, r0 + len - 1).map(r => r * n + c)
+    } else {
+      const len = 3 + ((rnd() * 4) | 0)
+      line = [(rnd() * n * n) | 0]
+      while (line.length < len) {
+        const at = line[line.length - 1]
+        const next = []
+        for (let dr = -1; dr <= 1; dr++) {
+          for (let dc = -1; dc <= 1; dc++) {
+            const r = Math.floor(at / n) + dr
+            const c = (at % n) + dc
+            if (r >= 0 && r < n && c >= 0 && c < n && !line.includes(r * n + c)) next.push(r * n + c)
+          }
+        }
+        if (next.length === 0) break
+        line.push(pick(next))
+      }
+      if (line.length < 3) continue
+    }
+    if (line.some(c => used.has(c)) || !greatestLineHolds(line.map(c => grid[c]))) continue
+    line.forEach(c => used.add(c))
+    lines.push(line)
+  }
+  return lines
+}
+// The boards the pools draw from: generated ones, and the five boards with a
+// known solution, the shipped one and the four LMD fixtures.
+const SEEDS = ['pin', 'pin', 'subset', 'full']
+// How many states the grouped count's pools ran, and in how many it pruned a
+// cell on no line and a line cell: the coverage the last assertion asks for.
+const pruned = { states: 0, off: 0, lines: 0 }
+// `m` is the component module the pool runs: `mod`, or `longMod` below.
+function groupedPool (label, iters, board, m = mod) {
+  const seeded = []
+  const res = fuzzSoundness(label, {
+    iters,
+    draw: () => {
+      const { truthGrid, houses, lines, lo, hi, n, inst } = board()
+      installGlobals(lo, hi)
+      const truth = {}
+      truthGrid.forEach((d, c) => { truth[c] = d })
+      const onLine = new Set(lines.flat())
+      const all = range(0, n * n - 1)
+      return {
+        truth,
+        seed: makeSeeder(rnd, range(lo, hi), SEEDS),
+        houses,
+        parts: [{ mod: m, inst: inst ?? construct(m, 'Greatest Line', lines, all, n) }],
+        note: `lines ${JSON.stringify(lines)}`,
+        inspect: p => seeded.push({ p, onLine, start: all.map(c => p._cand.get(c).size) })
+      }
+    }
+  })
+  // fuzzSoundness has run each seeded puzzle to its fixpoint by now.
+  for (const { p, onLine, start } of seeded) {
+    const shrank = c => p._cand.get(c).size < start[c]
+    pruned.states++
+    if (start.some((_, c) => !onLine.has(c) && shrank(c))) pruned.off++
+    if (start.some((_, c) => onLine.has(c) && shrank(c))) pruned.lines++
+  }
+  return res
+}
+// The component with its enumeration cutoff at 3 cells for every range, so
+// the pools' lines of 4 to 6 cells take the long-line path: the cheap cap and
+// no support filtering at equality.
+const longMod = load('GreatestLineComponent.js', [], src => patchSource(src, /^const ENUMERATE_MAX_CELLS = .*$/m, 'const ENUMERATE_MAX_CELLS = [[Infinity, 3]]'))
+// `fires` false marks a pool where the grouped count must prune nothing: a
+// board with no full house gives it no group.
+const GENERATED = [
+  { h: 3, w: 3, lo: 1, kind: 'columns', iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', irregular: true, iters: 200 },
+  { h: 3, w: 3, lo: 0, kind: 'columns', irregular: true, iters: 200 },
+  { h: 2, w: 3, lo: 1, kind: 'columns', iters: 300 },
+  { h: 2, w: 3, lo: 1, kind: 'paths', irregular: true, iters: 300 },
+  { h: 2, w: 2, lo: 1, kind: 'paths', iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', layout: 'regions', iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', layout: 'regions', irregular: true, iters: 200 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', small: true, iters: 300 },
+  { h: 2, w: 3, lo: 1, kind: 'paths', layout: 'regions', small: true, iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', layout: 'none', small: true, fires: false, iters: 100 },
+  { h: 4, w: 4, lo: 1, kind: 'paths', iters: 60 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', long: true, iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', long: true, iters: 300 },
+  { h: 4, w: 4, lo: 1, kind: 'paths', long: true, iters: 60 }
+]
+for (const { h, w, lo, kind, irregular = false, layout = 'all', small = false, long = false, fires = true, iters } of GENERATED) {
+  const n = h * w
+  const label = `grouped count ${kind}, houses: ${layout}${irregular ? ', irregular regions' : ''}${small ? ', small houses' : ''}${long ? ', long-line path' : ''}, ${h}x${w} boxes, ${lo}-${lo + n - 1}`
+  const res = groupedPool(label, iters, () => {
+    const truthGrid = solvedGrid(h, w, lo)
+    return { truthGrid, houses: boardHouses(truthGrid, h, w, { irregular, layout, small }), lines: gridLines(truthGrid, n, kind), lo, hi: lo + n - 1, n }
+  }, long ? longMod : mod)
+  bad += res.failures
+  pools++
+  if (fires) assert.ok(res.fired > 0, `${label}: never pruned, so the pool proves nothing`)
+  else assert.strictEqual(res.fired, 0, `${label}: pruned with no full house`)
+}
+// The five boards with a known solution, as partial states of that solution.
+// One component per board serves every draw: its groups and caps are geometry.
+// A saved SudokuPad puzzle keeps the setter's solution in one of the two
+// places convert_sudokupad.py reads it from.
+const solutionOf = data => data.metadata?.solution ?? data.solution.join('')
+// The wire type of the regions constraint (docs/gotchas.md #9).
+const REGIONS = 1
+const shipped = JSON.parse(readFileSync(join(HERE, 'gen.json'), 'utf8'))
+const KNOWN = [
+  { name: 'shipped board', link: 'PUZZLE_LINK.txt', solution: shipped.grid.join('') },
+  ...['greatest-line', 'dorlirs-line', 'quartet', 'olive-garden'].map(f => ({
+    name: f,
+    link: `timing-fixture-${f}.txt`,
+    solution: solutionOf(JSON.parse(readFileSync(join(HERE, 'sudokupad', `${f}.json`), 'utf8')))
+  }))
+]
+for (const { name, link, solution } of KNOWN) {
+  const doc = decodeLinkFile(join(HERE, link)).puzzle
+  const lines = doc.constraints.find(c => c.definition?.name === 'Greatest Line').input.groups.map(g => g.cells)
+  const regionOf = doc.constraints.find(c => c.type === REGIONS).regions
+  const houses = [
+    ...range(0, 8).map(r => range(0, 8).map(c => r * 9 + c)),
+    ...range(0, 8).map(c => range(0, 8).map(r => r * 9 + c)),
+    ...range(0, 8).map(k => range(0, 80).filter(c => regionOf[c] === k))
+  ]
+  const truthGrid = [...solution].map(Number)
+  for (const line of lines) assert.ok(greatestLineHolds(line.map(c => truthGrid[c])), `${name}: the solution breaks a line`)
+  installGlobals(1, 9)
+  const inst = construct(mod, 'Greatest Line', lines, range(0, 80), 9)
+  const res = groupedPool(`grouped count on ${name}`, 150, () => {
+    return { truthGrid, houses, lines, lo: 1, hi: 9, n: 9, inst }
+  })
+  bad += res.failures
+  pools++
+  assert.ok(res.fired > 0, `grouped count on ${name}: never pruned, so the pool proves nothing`)
+}
+console.log('grouped count:', pruned.states, 'states,', pruned.off, 'pruned a cell on no line,', pruned.lines, 'pruned a line cell')
+assert.ok(pruned.off > 0 && pruned.lines > 0, 'the grouped count never pruned a cell on no line, or never a line cell')
+
 console.log('GreatestLineComponent:', pools, 'pools,', bad, 'violations')
-finishHarness(bad === 0 && inexact === 0 && disagree === 0)
+finishHarness(bad === 0 && inexact === 0 && disagree === 0 && capsWrong === 0)
