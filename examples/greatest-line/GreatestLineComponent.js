@@ -116,7 +116,8 @@ function seenMasks (instance, puzzle) {
 }
 
 // Exact support: `keep[i]` gets every digit some legal filling puts in cell i,
-// and `asG[i]` every digit some legal filling puts there as the greatest cell.
+// `asG[i]` every digit some legal filling puts there as the greatest cell, and
+// `required` every digit that every legal filling puts somewhere on the line.
 // For each G and its value v, the other cells are filled in line order. A new
 // value x keeps the top two of the others below v exactly when
 // x <= v - 1 - (the largest other value placed so far): if x is the new
@@ -128,7 +129,9 @@ function seenMasks (instance, puzzle) {
 // A state is the position reached, the largest value placed, and each later
 // cell's digits barred by placed cells that see it. Two visits to one state
 // have the same completions and add the same support, so the second is
-// answered from `memo` without descending.
+// answered from `memo` without descending. A state answers with the digits
+// every one of its completions places, or null when it has none; `required`
+// is G's value joined to that answer, met over every G and value.
 //
 // Sound: the true filling is legal, so the search reaches it with the true G
 // and v, every step admits the true value, and each cell's true digit is kept.
@@ -141,6 +144,7 @@ function enumerateSupport (cand, sees, lo, need = null) {
   const n = cand.length
   const keep = cand.map(() => 0)
   const asG = cand.map(() => 0)
+  let required = null
   for (let g = 0; g < n; g++) {
     const others = []
     for (let i = 0; i < n; i++) if (i !== g) others.push(i)
@@ -150,7 +154,7 @@ function enumerateSupport (cand, sees, lo, need = null) {
       const memo = new Map()
       const counts = (i, x) => (need !== null && ((need.pos >> i) & 1) === 1 && x >= need.t ? 1 : 0)
       const descend = (k, top, cnt) => {
-        if (k === others.length) return need === null || cnt === need.count
+        if (k === others.length) return (need === null || cnt === need.count) ? 0 : null
         const key = stateKey(sees, others, placed, k, top) + ':' + cnt
         const known = memo.get(key)
         if (known !== undefined) return known
@@ -158,26 +162,29 @@ function enumerateSupport (cand, sees, lo, need = null) {
         const barred = barredAt(sees, others, placed, k, k)
         const cap = mostOther(v, top, lo)
         const capMask = cap < 0 ? 0 : (cap >= 30 ? -1 : (1 << (cap + 1)) - 1)
-        let ok = false
+        let used = null
         for (let m = cand[c] & ~barred & capMask; m !== 0; m &= m - 1) {
           const x = lowBit(m)
           placed[k] = x
-          if (descend(k + 1, Math.max(top, x), cnt + counts(c, x))) {
-            ok = true
+          const rest = descend(k + 1, Math.max(top, x), cnt + counts(c, x))
+          if (rest !== null) {
+            used = (used ?? -1) & (rest | (1 << x))
             keep[c] |= 1 << x
           }
         }
         placed[k] = -1
-        memo.set(key, ok)
-        return ok
+        memo.set(key, used)
+        return used
       }
-      if (descend(0, -1, counts(g, v))) {
+      const used = descend(0, -1, counts(g, v))
+      if (used !== null) {
         keep[g] |= 1 << v
         asG[g] |= 1 << v
+        required = (required ?? -1) & (used | (1 << v))
       }
     }
   }
-  return { keep, asG }
+  return { keep, asG, required: required ?? 0 }
 }
 
 // The two searches below (`enumerateSupport`, `lineHighSets`) fill a line's
@@ -243,7 +250,8 @@ function boundSupport (cand) {
     }
   }
   // Any kept digit may be G's: an over-count the house step can only weaken on.
-  return { keep, asG: keep }
+  // It proves no digit required.
+  return { keep, asG: keep, required: 0 }
 }
 
 // The full houses through the cells of `starts`, each a list of cell ids.
@@ -697,7 +705,7 @@ function * update (instance, puzzle) {
   // A cell with no candidates means the board has already failed.
   if (cand.some(mask => mask === 0)) return
   const { minDigit: lo, maxDigit: hi } = helpers.digits
-  const { keep, asG } = lineSupport(instance, puzzle, cand, lo, hi)
+  const { keep, asG, required } = lineSupport(instance, puzzle, cand, lo, hi)
   if (keep.every(mask => mask === 0)) {
     yield puzzle.stop(`${helpers.naming.getCageName('Greatest Line', line)} has no legal filling`)
     return
@@ -707,6 +715,34 @@ function * update (instance, puzzle) {
     if (change) yield change
   }
   yield * houseHighDigits(lineHouses(instance, puzzle, hi - lo + 1), line, keep, asG, puzzle, lo, hi)
+  yield * recordRequired(instance, puzzle, required)
+}
+
+// The required digits (#1017): a digit every legal filling of the line holds
+// goes to the solver's required-digit sets, which its hidden-single and
+// pointing steps read (docs/research/bundle-api-reference.md,
+// `markDigitsAsRequiredForCells`, `getSetsForCandidate`), so a line that must
+// hold a 9 that only its row-3 cells can take points the 9 out of row 3. The
+// record is made the public way: the line replaces itself with a copy that
+// remembers the digits recorded, plus a RequiredDigitsComponent of the new
+// ones over the line, which the solver registers with
+// `markDigitsAsRequiredForComponent`. Both live on the search node's state,
+// so a backtrack drops them, and the copy keeps the line from recording a
+// digit twice. A digit already placed on the line adds nothing and is left
+// out. The replacement is terminal, so it comes last. Its digits are distinct,
+// so the component asks one cell each, never a repeat
+// (`markDigitsAsRequiredForCells` with repeat count 0: at least once). Sound: the true filling is
+// legal, so it holds every digit all legal fillings hold.
+function * recordRequired (instance, puzzle, required) {
+  let placed = 0
+  for (const cell of instance.line) if (puzzle.hasValue(cell)) placed |= 1 << puzzle.getValue(cell)
+  const fresh = required & ~placed & ~(instance.required ?? 0)
+  if (fresh === 0) return
+  const copy = Object.assign(Object.create(Object.getPrototypeOf(instance)), instance)
+  copy.required = (instance.required ?? 0) | fresh
+  const digits = []
+  for (let m = fresh; m !== 0; m &= m - 1) digits.push(lowBit(m))
+  yield puzzle.replaceComponent(instance, [copy, new RequiredDigitsComponent(instance.name, digits, instance.line)])
 }
 
 function validate (instance, puzzle) {

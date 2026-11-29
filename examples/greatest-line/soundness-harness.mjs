@@ -9,7 +9,13 @@
 //
 // A second check holds the enumeration to its claim of exact support on small
 // lines: every candidate it keeps is used by some legal filling, found by
-// brute force over the candidates and the declared houses.
+// brute force over the candidates and the declared houses, and the digits it
+// records as required (#1017) are those every legal filling holds.
+//
+// fuzzSoundness counts a recorded required digit the true line lacks as a
+// violation, like a lost candidate. Each kind of line pool must record some in
+// one of its pools at or under the cutoff, the bare and crossing kinds
+// included: their cells do not all see each other.
 
 import assert from 'assert'
 import { construct, installGlobals, makeIo, makeRng, makeSeeder, makePuzzle, fixpoint, fuzzSoundness, finishHarness, patchSource, shuffle } from '../_shared/harness-lib.mjs'
@@ -83,6 +89,8 @@ const iters = ([lo, hi]) => (hi >= 29 ? 400 : hi >= 16 ? 1000 : 2000)
 
 let bad = 0
 let pools = 0
+// The pools (by kind) that recorded a required digit in some state.
+const recorded = { bare: 0, crossing: 0, house: 0 }
 for (const r of RANGES) {
   const [lo, hi] = r
   installGlobals(lo, hi)
@@ -90,6 +98,7 @@ for (const r of RANGES) {
     for (const kind of ['bare', 'crossing', 'house']) {
       if (!draw(kind, n, lo, hi)) continue // no distinct legal line this long
       const label = `${kind} ${n} cells, ${lo}-${hi}`
+      const seeded = []
       const res = fuzzSoundness(label, {
         iters: iters(r),
         draw: () => {
@@ -101,10 +110,12 @@ for (const r of RANGES) {
             seed: makeSeeder(rnd, range(lo, hi)),
             houses,
             parts: [{ mod, inst: construct(mod, 'greatest-line', cells) }],
-            note: `line ${cells.map(c => digits[c]).join(',')} houses ${JSON.stringify(houses)}`
+            note: `line ${cells.map(c => digits[c]).join(',')} houses ${JSON.stringify(houses)}`,
+            inspect: p => seeded.push(p)
           }
         }
       })
+      if (n <= thresholdFor(lo, hi) && seeded.some(p => p.requiredRecords().length > 0)) recorded[kind]++
       bad += res.failures
       pools++
       assert.ok(res.fired > 0, `${label}: the component never pruned, so the pool proves nothing`)
@@ -201,22 +212,26 @@ for (const [lo, hi] of [[1, 9], [1, 16]]) {
 function bruteSupport (cand, houses) {
   const n = cand.length
   const keep = cand.map(() => new Set())
+  let required = null
   const vals = new Array(n)
   const walk = i => {
     if (i === n) {
       if (!greatestLineHolds(vals)) return
       for (const h of houses) if (new Set(h.map(c => vals[c])).size !== h.length) return
       vals.forEach((v, c) => keep[c].add(v))
+      required = required === null ? new Set(vals) : new Set([...required].filter(d => vals.includes(d)))
       return
     }
     for (const v of cand[i]) { vals[i] = v; walk(i + 1) }
   }
   walk(0)
-  return keep
+  return { keep, required: required ?? new Set() }
 }
 
 let inexact = 0
 let exactRuns = 0
+let inexactRequired = 0
+let requiredRuns = 0
 for (const [lo, hi] of [[1, 6], [0, 5], [1, 9]]) {
   installGlobals(lo, hi)
   for (let iter = 0; iter < 1500; iter++) {
@@ -236,16 +251,30 @@ for (const [lo, hi] of [[1, 6], [0, 5], [1, 9]]) {
     exactRuns++
     for (let c = 0; c < n; c++) {
       const got = [...p._cand.get(c)].sort((a, b) => a - b).join()
-      const exp = [...want[c]].sort((a, b) => a - b).join()
+      const exp = [...want.keep[c]].sort((a, b) => a - b).join()
       if (got !== exp) {
         inexact++
         if (inexact <= 5) console.log('inexact at cell', c, { got, exp, digits, houses, start })
         break
       }
     }
+    // The line records every required digit no line cell holds alone yet:
+    // the mock reads a cell down to one candidate as placed.
+    const placed = new Set(range(0, n - 1).filter(c => p.hasValue(c)).map(c => p.getValue(c)))
+    const got = p.requiredRecords().flatMap(r => r.values).sort((a, b) => a - b).join()
+    const exp = [...want.required].filter(d => !placed.has(d)).sort((a, b) => a - b).join()
+    if (got !== exp) {
+      inexactRequired++
+      if (inexactRequired <= 5) console.log('required digits differ', { got, exp, digits, houses, start })
+    }
+    if (exp !== '') requiredRuns++
   }
 }
 console.log('exact support on short lines:', exactRuns, 'states,', inexact, 'differ from brute force')
+console.log('required digits on short lines:', requiredRuns, 'states with some,', inexactRequired, 'differ from brute force')
+console.log('line pools that recorded a required digit, by kind:', JSON.stringify(recorded))
+for (const kind of Object.keys(recorded)) assert.ok(recorded[kind] > 0, `no ${kind} pool recorded a required digit`)
+assert.ok(requiredRuns > 0, 'no short line had a required digit, so the exact check proves nothing')
 
 // Pinned to its digits, a line is a finished assignment. `validate` accepts it
 // exactly when the rule holds, and `update` must then leave it whole; when the
@@ -516,4 +545,4 @@ console.log('grouped count:', pruned.states, 'states,', pruned.off, 'pruned a ce
 assert.ok(pruned.off > 0 && pruned.lines > 0, 'the grouped count never pruned a cell on no line, or never a line cell')
 
 console.log('GreatestLineComponent:', pools, 'pools,', bad, 'violations')
-finishHarness(bad === 0 && inexact === 0 && disagree === 0 && capsWrong === 0)
+finishHarness(bad === 0 && inexact === 0 && inexactRequired === 0 && disagree === 0 && capsWrong === 0)

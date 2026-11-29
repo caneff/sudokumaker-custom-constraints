@@ -313,6 +313,16 @@ console.log('bundle-solve-lib: solveDocument throwing-component ok')
   assert.strictEqual(deadly.solved, false)
   assert.strictEqual(deadly.grid, [...SOLVED].map((d, i) => ([5, 8, 14, 17].includes(i) ? '.' : d)).join(''))
 
+  // `trace` adds each cell's final candidates, as a digit mask, and every
+  // step's deduction descriptions in order: the four deadly cells keep 3 and
+  // 8, and the easy board's steps include a single.
+  const traced = await logicalSolveDocument(sudokuDoc([5, 8, 14, 17]), { trace: true })
+  assert.deepStrictEqual({ grid: traced.grid, solved: traced.solved }, deadly)
+  for (const c of [5, 8, 14, 17]) assert.strictEqual(traced.candidates[c], (1 << 3) | (1 << 8), `cell ${c} keeps 3 and 8`)
+  assert.deepStrictEqual(traced.deductions, [], 'no step changes the deadly board')
+  const easyTrace = await logicalSolveDocument(sudokuDoc(lines), { trace: true })
+  assert.ok(easyTrace.deductions.some(d => /Single$/.test(d.type)), `a single fills the easy board: ${JSON.stringify(easyTrace.deductions.slice(0, 3))}`)
+
   const broken = sudokuDoc([])
   broken.puzzle.cells[1] = { value: 1, given: true }
   await assert.rejects(() => logicalSolveDocument(broken), /rejected the initial grid/)

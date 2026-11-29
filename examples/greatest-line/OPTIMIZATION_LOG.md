@@ -11,6 +11,7 @@ numbers that decided it. Read this before trying a new one.
 | Cutoff for wider ranges keyed on the digit count: `ENUMERATE_MAX_CELLS` becomes a table, 8 cells up to 16 digits, 6 up to 20, 5 up to 25, 4 above (it was 8 for every range over 9 digits) | kept (#1002 fix round) | one call, every cell open, the line inside one house: 1-16 8 cells 5.4 ms, 1-20 6 cells 5.8 ms, 1-25 5 cells 6.0 ms, 1-29 4 cells 1.7 ms (was 386.8 ms at 8 cells) (below) | none: no fixture has more than 9 digits | mock probe only; weaker than the frozen floor on lines of 5-8 cells above 16 digits, a range the never-weaker sweep does not draw | #1002 |
 | Grouped count: for each threshold t and each run of row or column houses (or box band, stack, or irregular region), refute when the lines' geometric caps plus the free cells that can reach t fall short of the group's demand, and at equality force the free cells and filter the lines' support; one board-level component in the same segment, houses found by seen-cell queries | kept (Chris's ruling 2026-11-29: "those are minor slowdowns compared to enabling new power", the new power being boards like eight columns refuted) | soundness: 186 pools, 0 violations; caps exact against brute force on 900 short lines; mock setup 7-36 ms (groups and caps), first sweep up to 100 ms on Dorlir's Line's two 13-cell lines, later sweeps under 0.25 ms | NO SHIP on all three boards that finish: shipped 1.67× cold, The Greatest Line 1.33× cold, Dorlir's Line 2.00× cold and 0 → 100 ms after-logical; Quartet and Olive Garden DNF → DNF; eight columns DNF → refuted (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1014 |
 | Support cache across search states: each line keeps a map from its candidate key to its support, capped at `SUPPORT_CACHE_MAX = 1024` states and cleared when full (it kept the last state only) | pending: Chris decides from the timing | soundness: 190 pools, 0 violations; cached answer equals a fresh one over 300-step walks with revisits and past-cap walks of 3,087 steps; hit rate at 1024 91.6-98.8% against 63.6-91.6% for the last state only (below) | shipped 1.00× cold, 0 → 0 ms after-logical (NO SHIP); The Greatest Line 0.75× cold (SHIP); Dorlir's Line 1.00× cold, 100 → 0 ms after-logical (SHIP); eight columns refuted → refuted; Quartet and Olive Garden DNF (the driver refused on an all-timeout cold baseline) (below) | shipped board + LMD fixtures + eight-columns, 1-9 | #1018 |
+| Required digits: the enumeration also returns the digits every legal filling holds; the line records the new ones by replacing itself with a copy that remembers them plus a built-in `RequiredDigitsComponent` over the line, so the app's hidden-single and pointing steps read them (no `puzzle.state`); the long-line fallback records none | kept (SHIP, Chris's ruling 2026-11-29) | soundness: 190 pools, 0 violations, a recorded digit the truth lacks counted as one; required digits exact against brute force on 494 short-line states | shipped board 0.22× cold, 0 → 0 ms after-logical; The Greatest Line 0.25× cold, 100 → 0 ms after-logical; Dorlir's Line 1.00× on both rows; Quartet and Olive Garden DNF (driver refusal); eight columns refuted → refuted (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1017 |
 
 ## The fallback threshold
 
@@ -357,3 +358,52 @@ at most: The Greatest Line 400 → 300 ms cold, Dorlir's Line 100 → 0 ms after
 the logical pass. The two DNF boards are the ones the cache helps most in the
 probe above (Olive Garden 63.6% → 98.4% hits, Quartet 75.5% → 98.8%), and
 neither finishes in 300 s on the baseline, so the driver gives them no ratio.
+
+## The required digits (#1017)
+
+`just time greatest-line`, then `--board timing-fixture-<board>.txt` for each
+fixture, 2026-11-29, rows verbatim:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line | 900ms | 200ms | 0.22 | PASS |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 400ms | 100ms | 0.25 | PASS |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 100ms | 0ms | 0.00 | PASS |
+two-row rule: SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) | 200ms | 200ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 100ms | 100ms | 1.00 | FAIL |
+two-row rule: NO SHIP
+```
+
+Quartet and Olive Garden: the driver refused, the baseline side first.
+Quartet (`--board timing-fixture-quartet.txt`):
+
+```
+RuntimeError: app-solve.mjs: /tmp/tmpoyc3apyt/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+Olive Garden (`--board timing-fixture-olive-garden.txt`, the quiet rerun):
+
+```
+RuntimeError: app-solve.mjs: /tmp/tmpltrtfd8o/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+Eight columns, refuted by both versions:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-eight-columns.txt) | refuted (no time) | refuted (no time) | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-eight-columns.txt) after-logical | refuted (no time) | refuted (no time) | — | NO TIME |
+two-row rule: NO TIME
+```
+
+Olive Garden and eight columns first ran with the driver's busy-load warning
+(load 16-31) and were rerun once on a quiet machine (load 15.5 and 5.6); the
+rows above are the reruns. Every other row ran with no warning.
+
+Verdicts by the two-row rule: the shipped board and The Greatest Line SHIP;
+Dorlir's Line NO SHIP (1.00× on both rows: no gain, no loss); Quartet, Olive
+Garden and eight columns have no ratio. On the board
+`required-digits.test.mjs` builds, the app's logical solver replaces four
+by-contradiction trials with one pointing step; the fixtures were not traced
+step by step.
