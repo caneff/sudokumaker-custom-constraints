@@ -280,3 +280,23 @@ time-link: app-solve.mjs: .scratch/links/A-timing-fixture-olive-garden.txt: all 
 The first eight-columns run carried the driver's busy-load warning (load
 19.3) and the pair's run did too (16.2 to 28.6); a refusal is a refusal
 under any load. No row with a time carried one.
+
+## House positions as a list (#1024)
+
+`lineHouses` held a line's positions in a full house as a 32-bit mask, so on a
+line of 32 cells or more position 32 folded onto position 0 and the house step
+could undercount the house's high cells: an unsound removal. The positions are
+now a list. No deduction is added or removed, so the cost is the whole
+question. `just time greatest-line`, main's committed link (`--board`) against
+the tree's component:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (../../.scratch/main-PUZZLE_LINK.txt) | 1100ms | 1100ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (../../.scratch/main-PUZZLE_LINK.txt) after-logical | 0ms | 0ms | — | NO TIME |
+```
+
+The driver's FAIL and NO SHIP apply its rule for a new deduction, which must
+gain 10%; this change costs nothing on either row (1.00 cold, 0 ms both after
+the logical pass). The enumeration's own masks stay 32-bit: they are built
+only for lines within the cutoff, at most 13 cells, and the soundness harness
+asserts every cutoff is 31 or fewer.
