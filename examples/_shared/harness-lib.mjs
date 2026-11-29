@@ -250,7 +250,9 @@ export function strengthSweep (label, { cur, ref, apply, states, opts = {}, solv
 // Deterministic RNG. `rnd` returns a float in [0,1); `pick` chooses from an array.
 export function makeRng (seed = 12345) {
   let rng = seed
-  const rnd = () => { rng = (rng * 1103515245 + 12345) & 0x7fffffff; return rng / 0x7fffffff }
+  // Math.imul keeps the product's low 32 bits exactly; a float multiply
+  // passes 2^53, loses them, and cuts the 2^31 period to a short cycle (#1028).
+  const rnd = () => { rng = (Math.imul(rng, 1103515245) + 12345) & 0x7fffffff; return rng / 0x7fffffff }
   const pick = arr => arr[(rnd() * arr.length) | 0]
   return { rnd, pick }
 }
