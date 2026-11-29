@@ -15,7 +15,7 @@ that line."
 |-|-|-|-|-|
 | The Greatest Line | Prof.Dori | [000R9F](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?id=000R9F) | https://sudokupad.app/8ui7lv2d7j | none (the original, 2026-02-02) |
 | Dorlir's Line | marty_sears | [000RCY](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?id=000RCY) | https://sudokupad.app/d7bws7kqmr | none |
-| Quartet | Qodec | [000VFR](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?id=000VFR) | https://sudokupad.app/rf7exik4cu | irregular regions; 4-cell lines |
+| Quartet | Qodec | [000VFR](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?id=000VFR) | https://sudokupad.app/rf7exik4cu | 3- and 4-cell lines (its SudokuPad puzzle has the standard boxes, not irregular regions: corrected 2026-11-28, #1006) |
 | Olive Garden | marty_sears | [000V80](https://logic-masters.de/Raetselportal/Raetsel/zeigen.php?id=000V80) | https://sudokupad.app/1afw48xndd | black Kropki dots |
 
 ## Seen and set aside
@@ -31,8 +31,8 @@ built-in, so it would time more than the line:
 
 ## Not yet checked
 
-- How to bring a SudokuPad board into a SudokuMaker document: the repo has
-  no SudokuPad importer (`docs/patterns.md` covers only the SudokuMaker link
-  codec).
+- How to bring a SudokuPad board into a SudokuMaker document: answered by
+  `examples/greatest-line/convert_sudokupad.py` (#1006), a one-off reader for
+  the formats and features these four boards use.
 - Marty's Olive Garden page says "quite a few puzzles" use the rule; an LMD
   search for "greatest" in the browser would find more.
