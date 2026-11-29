@@ -19,7 +19,11 @@ const HERE = import.meta.dirname
 const { load, read } = makeIo(HERE)
 const { rnd, pick } = makeRng(1004)
 const mod = load('GreatestLineComponent.js')
-const THRESHOLD = +read('GreatestLineComponent.js').match(/^const ENUMERATE_MAX_CELLS = (\d+)$/m)[1]
+const SRC = read('GreatestLineComponent.js')
+const THRESHOLD_WIDE = +SRC.match(/^const ENUMERATE_MAX_CELLS = (\d+)$/m)[1]
+const THRESHOLD_UP_TO_9 = +SRC.match(/^const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = (\d+)$/m)[1]
+// The enumeration cutoff the component uses for the range lo..hi.
+const thresholdFor = (lo, hi) => (hi - lo + 1 <= 9 ? THRESHOLD_UP_TO_9 : THRESHOLD_WIDE)
 
 const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
 
@@ -71,7 +75,7 @@ function draw (kind, n, lo, hi) {
 }
 
 const RANGES = [[1, 9], [1, 6], [0, 8], [1, 16], [1, 29]]
-const maxLength = ([lo, hi]) => (hi >= 29 ? 6 : hi >= 16 ? THRESHOLD : THRESHOLD + 2)
+const maxLength = ([lo, hi]) => (hi >= 29 ? 6 : hi >= 16 ? THRESHOLD_WIDE : thresholdFor(lo, hi) + 2)
 const iters = ([lo, hi]) => (hi >= 29 ? 400 : hi >= 16 ? 1000 : 2000)
 
 let bad = 0
@@ -102,6 +106,68 @@ for (const r of RANGES) {
       pools++
       assert.ok(res.fired > 0, `${label}: the component never pruned, so the pool proves nothing`)
     }
+  }
+}
+
+// The house high-digit step (#1007). A full house holds some of the line's
+// cells, those whose true digits differ, plus cells off the line carrying the
+// rest of the digit range, so the truth fills the house. The line is drawn at
+// every length, both sides of the threshold. `housePruned` counts states where
+// a cell off the line lost a candidate, which only the house step removes, so
+// a pool that never reaches it fails rather than passing on the line step.
+function drawFullHouse (n, lo, hi) {
+  const digits = legalLine(rnd, n, lo, hi)
+  if (!digits) return null
+  const cells = shuffle(rnd, range(0, n - 1))
+  const used = new Set()
+  const inHouse = []
+  for (const c of shuffle(rnd, range(0, n - 1))) {
+    if (used.has(digits[c]) || rnd() < 0.3) continue
+    used.add(digits[c])
+    inHouse.push(c)
+  }
+  const restDigits = shuffle(rnd, range(lo, hi).filter(d => !used.has(d)))
+  const rest = restDigits.map((_, i) => n + i)
+  const truth = {}
+  for (let i = 0; i < n; i++) truth[i] = digits[i]
+  rest.forEach((c, i) => { truth[c] = restDigits[i] })
+  return { truth, cells, house: [...inHouse, ...rest], rest, digits }
+}
+for (const r of [[1, 9], [1, 6], [0, 8], [1, 16]]) {
+  const [lo, hi] = r
+  installGlobals(lo, hi)
+  for (let n = 3; n <= thresholdFor(lo, hi) + 2; n++) {
+    const label = `full house ${n} cells, ${lo}-${hi}`
+    let housePruned = 0
+    let watched = null
+    const settle = () => {
+      if (watched && watched.rest.some(c => watched.p._cand.get(c).size < watched.start[c])) housePruned++
+    }
+    const res = fuzzSoundness(label, {
+      iters: hi >= 16 ? 600 : 1500,
+      draw: () => {
+        settle()
+        const { truth, cells, house, rest, digits } = drawFullHouse(n, lo, hi)
+        const all = Object.keys(truth).map(Number)
+        return {
+          truth,
+          // Mostly pinned: a house is forced only when few of its cells are open.
+          seed: makeSeeder(rnd, range(lo, hi), ['pin', 'pin', 'subset']),
+          houses: [house],
+          parts: [{ mod, inst: construct(mod, 'greatest-line', cells, all) }],
+          note: `line ${cells.map(c => digits[c]).join(',')} house ${JSON.stringify(house)}`,
+          inspect: p => {
+            const start = {}
+            for (const c of rest) start[c] = p._cand.get(c).size
+            watched = { p, rest, start }
+          }
+        }
+      }
+    })
+    settle()
+    bad += res.failures
+    pools++
+    assert.ok(housePruned > 0, `${label}: the house step never pruned a cell off the line, so the pool proves nothing`)
   }
 }
 
@@ -167,7 +233,7 @@ let runs = 0
 for (const [lo, hi] of [[1, 9], [0, 8], [1, 16]]) {
   installGlobals(lo, hi)
   for (let iter = 0; iter < 3000; iter++) {
-    const n = 3 + ((rnd() * (THRESHOLD + 1)) | 0)
+    const n = 3 + ((rnd() * (thresholdFor(lo, hi) + 1)) | 0)
     const digits = rnd() < 0.5 ? legalLine(rnd, n, lo, hi) : range(1, n).map(() => lo + ((rnd() * (hi - lo + 1)) | 0))
     const cells = range(0, n - 1)
     const truth = {}

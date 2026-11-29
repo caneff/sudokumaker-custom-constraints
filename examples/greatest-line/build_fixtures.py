@@ -1,4 +1,4 @@
-# Build the four LMD Greatest Line timing fixtures (#1006): each saved
+# Build the Greatest Line timing fixtures. The four LMD boards (#1006): each saved
 # SudokuPad puzzle under sudokupad/ is converted (convert_sudokupad.py),
 # proved unique by CP-SAT with the setter's solution as its one answer
 # (line_model.py), and written as timing-fixture-<board>.txt, which
@@ -6,6 +6,12 @@
 #
 # Fixtures are timing data only: never shared as puzzles, and never minted
 # as short links. Each credits its setter and LMD id in its rules text.
+#
+# The fifth, eight-columns (#1007), is Chris's board, built from its
+# geometry: no givens, and 8 vertical lines of 4 cells, in columns 0, 2, 4, 6
+# on rows 0-3 and columns 1, 3, 5, 7 on rows 1-4 (0-based), as the app wrote it
+# at https://sudokumaker.app/p/qHHjcNFR6w. It has no solution (CP-SAT:
+# infeasible), so timing it times the app ruling every filling out.
 #
 #   uv run examples/greatest-line/build_fixtures.py
 
@@ -44,6 +50,28 @@ FIXTURES = [
     Fixture("quartet", "Qodec", "000VFR", "#B5CB99"),
     Fixture("olive-garden", "marty_sears", "000V80", "#b0cf89ff"),
 ]
+
+
+EIGHT_COLUMNS = "eight-columns"
+EIGHT_COLUMNS_LINES = [[(r, c) for r in range(c % 2, c % 2 + 4)] for c in range(8)]
+
+
+def build_eight_columns():
+    """Chris's eight-column board's link: no givens, the lines above."""
+    doc = board_doc(
+        EIGHT_COLUMNS_LINES,
+        {},
+        comment=NO_RING_RULES_PREFIX
+        + RULE
+        + " Timing fixture, not for sharing: eight columns, Chris's board (#1007).",
+    )
+    link = encode_link(doc)
+    assert_round_trips(link, doc)
+    return link
+
+
+def eight_columns_path():
+    return HERE / f"timing-fixture-{EIGHT_COLUMNS}.txt"
 
 
 def board_of(fixture):
@@ -115,3 +143,6 @@ if __name__ == "__main__":
         link = build(f)
         link_path(f).write_text(link + "\n")
         print(f"wrote {link_path(f).name} ({len(link)} chars)")
+    link = build_eight_columns()
+    eight_columns_path().write_text(link + "\n")
+    print(f"wrote {eight_columns_path().name} ({len(link)} chars)")
