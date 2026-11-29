@@ -143,10 +143,11 @@ function loadWorker () {
 
 // Starts the real solver on a decoded puzzle document and hands the started
 // worker to `run`, under the error trap below; resolves to what `run`
-// returns. Throws when the solver rejects the initial grid.
-async function withStartedWorker (doc, run) {
+// returns. `verbose` is the start message's flag. Throws when the solver
+// rejects the initial grid.
+async function withStartedWorker (doc, run, { verbose = false } = {}) {
   const worker = loadWorker()
-  const start = buildStartMessage(doc, { stepTypes: Object.values(worker.LogicStepType) })
+  const start = { ...buildStartMessage(doc, { stepTypes: Object.values(worker.LogicStepType) }), verbose }
 
   // Every error path in the bundle -- a bad initial grid, a custom
   // component's `initialize`/`update`/`validate` throwing, the main backend
@@ -209,7 +210,11 @@ const MAX_LOGIC_STEPS = 100000
 // `Solver.step` each, never a guess) until one changes nothing. Every logic
 // step type is on, the app's own default for its logical solver (its
 // `logicalSolverSettings`, read from the recorded app's main bundle); the
-// bundle filters a custom document's list itself. Returns `{ grid, solved }`:
+// bundle filters a custom document's list itself. The worker runs verbose, as
+// the app's logical solver does (its `Mp` solver passes verboseSolving true):
+// verbose is not only logging, since by-contradiction then checks each trial
+// with every naked single (`verboseNakedSingleCheck`, bundle.claude.js:2332)
+// and finishes boards the quiet path leaves open. Returns `{ grid, solved }`:
 // the grid as a digit string with '.' for a cell logic left open, and whether
 // every cell holds a digit. Throws when a step reports a broken board.
 export async function logicalSolveDocument (doc) {
@@ -230,7 +235,7 @@ export async function logicalSolveDocument (doc) {
       grid += last[i * 2] === EMPTY_VALUE ? '.' : String(last[i * 2])
     }
     return { grid, solved: !grid.includes('.') }
-  })
+  }, { verbose: true })
 }
 
 // A solved grid's two-word buffer, read back as a plain digit string (one

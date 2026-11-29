@@ -5,13 +5,15 @@
 //
 // Reads one decoded puzzle document per stdin line and prints one JSON line
 // per document, in order: `{ "grid": "<digits, '.' open>", "solved": bool }`,
-// or `{ "error": "<message>" }` when the solver rejects the board.
-// bundle-solve-lib.mjs's logicalSolveDocument holds the step loop.
+// or `{ "error": "<message>" }` when the solver rejects the board. Each answer
+// is written as soon as its line is read, so a caller can keep one process
+// open and ask board by board. bundle-solve-lib.mjs's logicalSolveDocument
+// holds the step loop.
 
-import { readFileSync } from 'fs'
+import { createInterface } from 'readline'
 import { logicalSolveDocument } from './bundle-solve-lib.mjs'
 
-for (const line of readFileSync(0, 'utf8').split('\n')) {
+for await (const line of createInterface({ input: process.stdin })) {
   if (line.trim() === '') continue
   let out
   try {
