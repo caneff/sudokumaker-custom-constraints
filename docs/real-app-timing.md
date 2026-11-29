@@ -150,14 +150,19 @@ refuted it). The driver reads both as verdict `impossible`, prints
 not `repsTimedOut`. ADR 0001 makes the app's readout the only clock, so there
 is no time to record: a row cell for a refuted link reads `refuted (no time)`,
 never a wall-clock figure, and its ratio cell is `—`.
-Two-row reading of a DNF → refuted pair: **refuted counts as a pass on that
-row**, since a refutation the app reaches is a finished solve. A candidate that
-refutes a board the baseline timed (or timed out on) is `PASS` on that row with
-ratio 0 for the rule; both sides refuted is `NO TIME` (no constraint, the
-other row decides); a baseline that refuted a board the candidate now solves
-is `FAIL`, as an infinite ratio. A link whose every rep is refuted is no
-longer the all-timeout refusal; a link with timed reps and refuted reps takes
-its median from the timed ones.
+Within one run, the two-row rule reads a refuted side by what the other side did.
+Both refuted is `NO TIME` (no constraint, the other row decides). One side
+refuted and the other timed is `FAIL` (infinite ratio, `NO SHIP`): a board the
+baseline solved has a solution, so a candidate that refutes it dropped that
+solution, and a baseline that refuted what the candidate now solves changed the
+board's answer. A link whose every rep refuted is a refuted link; reps that
+disagree (some refuted, some timed or timed out) end the run with a
+`reps disagree` error naming the counts. A baseline that times out on every
+rep still ends `just time` before the candidate's rows print (the DNF refusal).
+A DNF → refuted pair therefore arises across recorded rows, not inside one run:
+an earlier row recorded the board as a DNF, and a later row records it as
+refuted. Read that pair as a **pass on that row**: a refutation the app reaches
+is a finished solve, where a DNF is not.
 
 Before each run the driver turns **off** "Non-deterministic solve" (Solver
 settings → Solutions finder → Advanced settings). With it on, the same board

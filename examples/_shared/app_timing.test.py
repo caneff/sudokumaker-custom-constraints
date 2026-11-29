@@ -328,19 +328,35 @@ if __name__ == "__main__":
         assert "could not read the app version" in str(e), e
     else:
         raise AssertionError("a refuted rep with no version must raise")
-    # a refuted rep next to a timed-out one is still refuted; next to a timed
-    # rep the link is not refuted (a median exists)
-    mixed = app_timing.combine_reps(
-        B, [refuted_rep, {**refuted_rep, "repsRefuted": 0, "median": 50}]
-    )
-    assert mixed["median"] == 50 and mixed["refuted"] is False
-    # refuted counts as a pass on its row (docs/real-app-timing.md): the
-    # candidate refutes a board the baseline timed -> PASS, ratio cell "—"
+    # reps that disagree (some refuted, some timed or timed out) raise, naming
+    # the counts, so neither the timeouts nor a time hide behind the verdict
+    timed_rep = {**refuted_rep, "repsRefuted": 0, "median": 50}
+    timeout_rep = {**timed_rep, "median": None}
+    for reps, counts in (
+        ([refuted_rep, timed_rep], "1 refuted, 1 timed, 0 timed out"),
+        ([refuted_rep, timeout_rep, timeout_rep], "1 refuted, 0 timed, 2 timed out"),
+    ):
+        try:
+            app_timing.combine_reps(B, reps)
+        except RuntimeError as e:
+            assert str(e) == f"app-solve.mjs: {B}: reps disagree: {counts}", e
+        else:
+            raise AssertionError("disagreeing reps must raise")
+    # a later refuted rep with no version fails the link, not only the first
+    try:
+        app_timing.combine_reps(B, [refuted_rep, {**refuted_rep, "version": None}])
+    except RuntimeError as e:
+        assert "could not read the app version" in str(e), e
+    else:
+        raise AssertionError("a later refuted rep with no version must raise")
+    # a candidate that refutes a board the baseline solved dropped its solution:
+    # FAIL with an infinite ratio, never a pass and never a SHIP
     row, verdict, ratio = build_row("d", "v1", "b", 1000, app_timing.REFUTED)
-    assert (verdict, ratio) == ("PASS", 0.0)
-    assert row == "| d | v1 | b | 1000ms | refuted (no time) | — | PASS |"
+    assert (verdict, ratio) == ("FAIL", float("inf"))
+    assert row == "| d | v1 | b | 1000ms | refuted (no time) | — | FAIL |"
+    assert ship_verdict([ratio, 0.5]) == "NO SHIP"
     # both refuted: nothing timed. The baseline refuting what the candidate
-    # then solves is a regression
+    # then solves is a regression too
     row, verdict, ratio = build_row(
         "d", "v1", "b", app_timing.REFUTED, app_timing.REFUTED
     )

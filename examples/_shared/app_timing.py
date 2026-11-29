@@ -33,9 +33,10 @@ def read_app_solve_json(stdout):
 
 def check_app_solve_result(link_path, data):
     """`data` back, or a loud failure naming link_path: every rep timed out
-    (median null), or the app version could not be read. The one owner of the
-    timeout verdict: combine_reps's aggregate of interleaved one-rep calls,
-    and the one-rep caller path."""
+    (median null and the link not `refuted`: a refuted link has a verdict and
+    no time, so a null median is no timeout), or the app version could not be
+    read. The one owner of the timeout verdict: combine_reps's aggregate of
+    interleaved one-rep calls, and the one-rep caller path."""
     if data["median"] is None and not data.get("refuted"):
         # Name app-solve.mjs's fixed 300s per-rep wait (solveOpen's default
         # timeoutMs in app-session.mjs) and the rep counts, so a reader learns
@@ -44,6 +45,12 @@ def check_app_solve_result(link_path, data):
             f"app-solve.mjs: {link_path}: all {data['repsRun']} reps hit the "
             f"300s per-rep timeout ({data['repsTimedOut']} timed out)"
         )
+    return check_version(link_path, data)
+
+
+def check_version(link_path, data):
+    """`data` back, or a loud failure naming link_path when the app version
+    could not be read: a row without it cannot name the build it measured."""
     if data["version"] is None:
         raise RuntimeError(
             f"app-solve.mjs could not read the app version for {link_path}"
@@ -100,22 +107,27 @@ def run_app_solve(
 
 
 def combine_reps(link_path, reps):
-    """One link's {median, version, repsRun, repsTimedOut} from its one-rep
-    driver results, judged by check_app_solve_result: every rep that finished
-    must carry the app version, and a link with none finished is a timeout. The
-    median is the upper middle, matching `median` in app-solve-lib.mjs,
-    recomputed here because the driver only ever sees one rep per call."""
+    """One link's {median, version, repsRun, repsTimedOut, repsRefuted, refuted}
+    from its one-rep driver results, judged by check_app_solve_result: every
+    rep that finished or refuted must carry the app version, and a link with
+    none finished and none refuted is a timeout. A refuted rep has a verdict and
+    no time. A link is `refuted` when every rep refuted it; with non-deterministic
+    solve off, reps that disagree (some refuted, some timed or timed out) are a
+    contradiction the row would hide, so it raises. The median is the upper
+    middle, matching `median` in app-solve-lib.mjs, recomputed here because the
+    driver only ever sees one rep per call."""
     finished = [r for r in reps if r["median"] is not None]
-    for r in finished:
-        check_app_solve_result(link_path, r)
-    done = [r["median"] for r in finished]
-    # Refuted reps carry a verdict and no time. A link is refuted when some rep
-    # refuted it and none produced a time; the version comes from any rep that
-    # finished or refuted, and every one of those must carry it.
     refuted_reps = [r for r in reps if r.get("repsRefuted")]
-    for r in refuted_reps:
-        check_app_solve_result(link_path, {**r, "refuted": True})
-    refuted = bool(refuted_reps) and not done
+    if refuted_reps and len(refuted_reps) != len(reps):
+        raise RuntimeError(
+            f"app-solve.mjs: {link_path}: reps disagree: {len(refuted_reps)} "
+            f"refuted, {len(finished)} timed, "
+            f"{len(reps) - len(refuted_reps) - len(finished)} timed out"
+        )
+    for r in finished + refuted_reps:
+        check_version(link_path, r)
+    done = [r["median"] for r in finished]
+    refuted = bool(refuted_reps)
     versioned = finished or refuted_reps
     data = {
         "median": statistics.median_high(done) if done else None,
@@ -181,9 +193,9 @@ def build_row(date, version, board, baseline_ms, candidate_ms=None, note=""):
         ratio = row_ratio(baseline_ms, candidate_ms)
         verdict = "NO TIME" if ratio is None else "PASS" if ratio <= 0.9 else "FAIL"
         candidate_cell = ms_cell(candidate_ms)
-    shown = "—" if candidate_ms is None else ratio_cell(ratio)
-    if REFUTED in (baseline_ms, candidate_ms):
-        shown = "—"  # a refutation has no time to divide by
+    shown = (
+        "—" if candidate_ms is None else ratio_shown(baseline_ms, candidate_ms, ratio)
+    )
     row = _row(
         date,
         version,
@@ -207,11 +219,11 @@ def build_link_row(date, version, board, a_ms, b_ms, note):
         b_cell, shown = "—", "—"
     else:
         b_cell = ms_cell(b_ms)
-        shown = "—" if REFUTED in (a_ms, b_ms) else ratio_cell(row_ratio(a_ms, b_ms))
+        shown = ratio_shown(a_ms, b_ms, row_ratio(a_ms, b_ms))
     return _row(date, version, board, ms_cell(a_ms), b_cell, shown, f"—{note}")
 
 
-def _cell_ms(timed):
+def row_ms(timed):
     """A timed link's value for a row cell: its median, or REFUTED."""
     return REFUTED if timed.get("refuted") else timed["median"]
 
@@ -233,16 +245,23 @@ def time_modes(baseline_link, candidate_link, ring_clues, labels, make_row):
             make_row(
                 base["version"],
                 label,
-                _cell_ms(base),
-                _cell_ms(cand) if cand else None,
+                row_ms(base),
+                row_ms(cand) if cand else None,
                 busy_note(base, cand),
             )
         )
     return built
 
 
+def ratio_shown(baseline_ms, candidate_ms, ratio):
+    """The ratio cell: `—` when either side refuted (no time to divide by),
+    else ratio_cell. The one place both row builders read."""
+    return "—" if REFUTED in (baseline_ms, candidate_ms) else ratio_cell(ratio)
+
+
 def ms_cell(ms):
-    """A row's time cell: `<ms>ms`, or the refuted verdict, which has no time."""
+    """A row's time cell: `<ms>ms`, or the refuted verdict, which has no time.
+    A row's `*_ms` values are an int of milliseconds or the REFUTED sentinel."""
     return "refuted (no time)" if ms == REFUTED else f"{ms}ms"
 
 
@@ -251,13 +270,13 @@ def row_ratio(baseline_ms, candidate_ms):
     when the candidate is 0ms too (nothing was timed on this row), INF when it
     is not -- the app used to finish this board without searching and now does
     not, which is the regression the row exists to catch, not a free pass."""
-    # A refutation is a finished solve with no time (docs/real-app-timing.md):
-    # refuting what the baseline timed is a pass, a baseline that refuted what
-    # the candidate now solves is a regression, both refuted times nothing.
+    # A refutation has no time (docs/real-app-timing.md). Both refuted times
+    # nothing. A baseline that solved the board has a solution, so a candidate
+    # that refutes it dropped that solution (unsound), and a baseline that
+    # refuted what the candidate now solves changed the board's answer: either
+    # way the pair is a regression, never a pass.
     if REFUTED in (baseline_ms, candidate_ms):
-        if baseline_ms == candidate_ms:
-            return None
-        return 0.0 if candidate_ms == REFUTED else INF
+        return None if baseline_ms == candidate_ms else INF
     if baseline_ms:
         return candidate_ms / baseline_ms
     return None if candidate_ms == 0 else INF

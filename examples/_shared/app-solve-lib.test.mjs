@@ -318,17 +318,21 @@ assert.strictEqual(parseVersion('no footer here'), null)
 // readout parseReadout classifies must end that wait, and nothing else may: a
 // wait that ends on a first-solve "took" times half the run.
 {
-  const readouts = {
-    unique: 'This is a unique solution. took 0.4s',
-    'not-unique': 'Found 10,000 solutions',
-    timeout: 'Stopped solving (time limit reached)',
+  const readouts = [
+    ['unique', 'This is a unique solution. took 0.4s'],
+    ['not-unique', 'Found 10,000 solutions'],
+    ['timeout', 'Stopped solving (time limit reached)'],
     // a board with no solution: the app prints no "took" for either text
-    impossible: 'This puzzle is broken: eight-columns refuted in initialize'
-  }
-  readouts['impossible-search'] = 'Puzzle is impossible'
-  for (const [want, text] of Object.entries(readouts)) {
+    ['impossible', 'This puzzle is broken: eight-columns refuted in initialize'],
+    ['impossible', 'Puzzle is impossible'],
+    // a refutation's message is the component's own text and may quote another
+    // verdict's words: the refutation still wins
+    ['impossible', 'This puzzle is broken: no solution fits row 3'],
+    ['impossible', 'This puzzle is broken: not a unique solution cell']
+  ]
+  for (const [want, text] of readouts) {
     assert.ok(VERDICT_PATTERN.test(text), `the wait must end on a ${want} readout`)
-    assert.strictEqual(parseReadout(text).verdict, want.replace('-search', ''))
+    assert.strictEqual(parseReadout(text).verdict, want, text)
   }
   // a refutation names no time and is no DNF: the row carries the verdict alone
   assert.deepStrictEqual(parseReadout('Puzzle is impossible'), { first: null, unique: null, sum: null, verdict: 'impossible' })
@@ -341,9 +345,8 @@ assert.strictEqual(parseVersion('no footer here'), null)
   assert.match(medianLine([refuted, refuted]), /over 0\/2 reps, 2 refuted$/)
   // a verdict of '?' (never appeared) is still a timed-out rep
   assert.strictEqual(solveSummary([{ verdict: '?', sum: null }]).repsTimedOut, 1)
-  // ordering: a readout that also says "unique solution" or "no solution" keeps its old verdict
-  assert.strictEqual(parseReadout('This is a unique solution. took 0.4s').verdict, 'unique')
-  assert.strictEqual(parseReadout('no solution').verdict, 'not-unique')
+  // a timeout that also quotes a refutation stays a timeout (it is tried first)
+  assert.strictEqual(parseReadout('Stopped solving. Puzzle is impossible').verdict, 'timeout')
   assert.ok(!VERDICT_PATTERN.test('\u2728 Solved took 3.7s'), 'a first solve is no verdict')
   // the source travels into the page as a string and is rebuilt there
   assert.ok(new RegExp(VERDICT_PATTERN.source, VERDICT_PATTERN.flags).test('multiple solutions'))

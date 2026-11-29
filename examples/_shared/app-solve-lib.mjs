@@ -116,11 +116,13 @@ export function loadSummary (rows, loadLog, cpus) {
 // timeout first, since a stopped search can still have printed "unique".
 const VERDICTS = [
   ['timeout', /stopped (solving|counting)/i],
+  // before unique/not-unique: a refutation's message is the component's own
+  // text and may quote "no solution" or "unique solution", which would else
+  // read as a verdict with no time, a DNF again. A real unique or not-unique
+  // readout never says "puzzle is broken" or "puzzle is impossible".
+  ['impossible', /puzzle is broken|puzzle is impossible/i],
   ['unique', /unique solution/i],
-  ['not-unique', /multiple solutions|not unique|no solution|found [\d,]+ solutions/i],
-  // last, so no earlier verdict's text is shadowed by a refutation's message,
-  // which may quote anything
-  ['impossible', /puzzle is broken|puzzle is impossible/i]
+  ['not-unique', /multiple solutions|not unique|no solution|found [\d,]+ solutions/i]
 ]
 
 // Any verdict at all: what a driver waits for in the page before it reads the
@@ -189,9 +191,9 @@ export function medianLine (rows) {
 // with a verdict (medianLine's number, unlabeled), plus how many reps ran and
 // how many hit the driver's fixed 300s per-rep wait -- a rep whose sum is
 // null, whether the app printed its own "stopped solving" ([timeout]) or
-// never showed a recognized verdict at all (?). Counting by null sum, not by
-// verdict, keeps this in lockstep with median: every rep behind a null
-// median is one of these, so repsTimedOut always equals repsRun there.
+// never showed a recognized verdict at all (?). A refuted rep ([impossible])
+// also has a null sum but a verdict: it is counted in repsRefuted instead, so
+// a null median is repsTimedOut + repsRefuted = repsRun.
 export function solveSummary (rows) {
   return {
     median: median(rows.map(r => r.sum)),
