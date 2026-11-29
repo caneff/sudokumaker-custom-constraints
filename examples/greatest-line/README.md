@@ -151,4 +151,21 @@ Baseline-only rows (the committed component, embedded in each fixture link),
 baseline for every timing verdict of spec #1002, which is optimized for
 digits 1-9 first (Chris, 2026-11-28).
 
-TIMING_ROWS
+`just time greatest-line --board timing-fixture-<board>.txt`, run
+2026-11-28 on the committed tree (`3bb026da`):
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-28 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 1400ms | — | — | BASELINE |
+| 2026-11-28 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 1600ms | — | — | BASELINE |
+
+The other three ended in the driver's refusal on the cold row, so they have
+no row (a DNF). Each refusal, verbatim:
+
+```
+dorlirs-line: RuntimeError: app-solve.mjs: /tmp/tmpfd_punny/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+quartet:      RuntimeError: app-solve.mjs: /tmp/tmprlx1_pi0/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+olive-garden: RuntimeError: app-solve.mjs: /tmp/tmpqidqv7dy/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+Each refusal came 3 min 18 s after its run began (wall clock).
