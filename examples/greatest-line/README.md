@@ -13,8 +13,8 @@ The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
 
 https://sudokumaker.app/p/zkPpbQWBHH
 
-`PUZZLE_LINK.txt` holds the full link that short link was minted from; the
-LMD timing fixtures are a later ticket of #1002.
+`PUZZLE_LINK.txt` holds the full link that short link was minted from. The
+four LMD timing fixtures are under `## Timing fixtures`.
 
 ## The board
 
@@ -91,6 +91,12 @@ range comes from `helpers.digits`.
 | `build_link.test.py` | The layout, the uniqueness and minimality proof, and the link against the builder (code drift). |
 | `end-to-end.test.mjs` | The committed link through the real bundle: its one solution, the logical solve, and rule-breaking grids rejected. |
 | `PUZZLE_LINK.txt` | The shipped board's full link. |
+| `convert_sudokupad.py` | The one-off SudokuPad reader: a saved puzzle's JSON in, givens, regions, rule lines and black dots out. Run with a SudokuPad id, it fetches and prints a puzzle's decoded JSON. |
+| `convert_sudokupad.test.py` | The converter on the four saved puzzles, plus edited copies carrying givens and irregular regions. |
+| `sudokupad/*.json` | The four LMD puzzles as SudokuPad serves them, decoded. |
+| `build_fixtures.py` | Converts each saved puzzle, proves it unique under `line_model.py` with the setter's solution, and writes `timing-fixture-<board>.txt`. |
+| `build_fixtures.test.py` | That proof per fixture, Olive Garden's dot read by the model and placed on the app's edge, and each committed fixture against the builder. |
+| `timing-fixture-*.txt` | The four fixtures' full links: timing data only. |
 
 ## Run
 
@@ -103,4 +109,46 @@ uv run examples/greatest-line/line_model.test.py
 uv run examples/greatest-line/build_link.test.py
 uv run examples/greatest-line/generate.py [--seed N] [--budget S] [--lines K]
 uv run examples/greatest-line/build_link.py
+uv run examples/greatest-line/convert_sudokupad.test.py
+uv run examples/greatest-line/build_fixtures.test.py
+uv run examples/greatest-line/build_fixtures.py
+uv run examples/greatest-line/convert_sudokupad.py <sudokupad id> > examples/greatest-line/sudokupad/<board>.json
 ```
+
+## Timing fixtures
+
+Four published Greatest Line puzzles from Logic Masters Deutschland, converted
+from SudokuPad so `just time greatest-line --board timing-fixture-<board>.txt`
+times the component on real boards (#1006). They are timing data only: never
+shared as puzzles, and never minted as short links. Each one's rules text opens
+"Normal sudoku rules apply." and credits its setter and LMD id.
+
+| Fixture | Puzzle | Setter | LMD id | SudokuPad | Board |
+|-|-|-|-|-|-|
+| `timing-fixture-greatest-line.txt` | The Greatest Line | Prof.Dori | 000R9F | 8ui7lv2d7j | 9 lines, one of 11 cells; no givens |
+| `timing-fixture-dorlirs-line.txt` | Dorlir's Line | marty_sears | 000RCY | d7bws7kqmr | 9 lines, two of 13 cells; no givens |
+| `timing-fixture-quartet.txt` | Quartet | Qodec | 000VFR | rf7exik4cu | 14 lines of 3 or 4 cells; no givens |
+| `timing-fixture-olive-garden.txt` | Olive Garden | marty_sears | 000V80 | 1afw48xndd | 12 lines, four of them closed loops; one black dot; no givens |
+
+None of the four has a given: the lines alone make each unique. Quartet's
+SudokuPad puzzle has the standard 3x3 boxes, not irregular regions as the
+research note first listed; with them it is unique and solves to Qodec's
+recorded grid. The converter keeps only the lines drawn in each board's rule
+colour: Dorlir's Line draws a light frame and Olive Garden a garden of
+decoration lines, and both are left out. Olive Garden's black dot becomes the
+app's ratio dot (type 201, ratio 2) between R5C3 and R5C4.
+
+`build_fixtures.test.py` proves each board unique under the CP-SAT model with
+the setter's grid as its one solution, which a dropped line, a misread cell or
+a lost dot would break. The solver bundle in Node did not finish Olive
+Garden's full search within 300 s (2026-11-28), so no gate test runs the
+fixtures through the bundle.
+
+### Baseline timings
+
+Baseline-only rows (the committed component, embedded in each fixture link),
+3 reps, non-deterministic solve off, on the recorded app. These are the first
+baseline for every timing verdict of spec #1002, which is optimized for
+digits 1-9 first (Chris, 2026-11-28).
+
+TIMING_ROWS
