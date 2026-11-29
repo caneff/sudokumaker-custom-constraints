@@ -6,6 +6,7 @@ unit(
         "line_model.test.py",
         "end-to-end.test.mjs",
         "eight-columns.test.mjs",
+        "scattered-groups.test.mjs",
         "greatest-line.test.mjs",
         "required-digits.test.mjs",
         "update-strength.test.mjs",

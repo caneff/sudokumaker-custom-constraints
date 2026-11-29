@@ -78,4 +78,23 @@ for (const [lo, hi] of [[1, 9], [0, 8]]) {
   changesOn(counted, inst, big[0])
   assert.strictEqual(globalThis.enumerateCalls, before + 1, `${lo}-${hi}: after ${big.length} states the first is still cached; the cache never evicts`)
 }
+
+// The grouped count's filtered-support cache (#1019) keys on the threshold:
+// one part, one candidate state, one count, two thresholds. A 4-cell line
+// inside one house, every cell open: the fillings with exactly one cell of 4
+// or more keep different digits from those with exactly one of 5 or more, so
+// an answer reused across t would remove a digit the other threshold needs.
+{
+  installGlobals(1, 9)
+  const filtering = load('GreatestLineComponent.js', ['filteredSupport', 'enumerateSupport'])
+  const sees = [0b1110, 0b1101, 0b1011, 0b0111]
+  const cand = sees.map(() => 0b1111111110)
+  const part = { pos: 0b1111, sees }
+  for (const t of [4, 5, 4]) {
+    const got = filtering.filteredSupport(part, cand, 1, t, 1).keep
+    const want = filtering.enumerateSupport(cand, sees, 1, { pos: 0b1111, t, count: 1 }).keep
+    assert.deepStrictEqual(got, want, `t = ${t}: the cached filtered support equals a fresh one`)
+  }
+  assert.notDeepStrictEqual(filtering.filteredSupport(part, cand, 1, 4, 1).keep, filtering.filteredSupport(part, cand, 1, 5, 1).keep, 't = 4 and t = 5 filter differently here, so the check can tell them apart')
+}
 console.log('PASS')

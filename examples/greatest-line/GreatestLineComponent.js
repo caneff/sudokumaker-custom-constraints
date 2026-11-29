@@ -27,6 +27,12 @@
 // stays at 31 cells or fewer (#1024); the soundness harness asserts it.
 const ENUMERATE_MAX_CELLS = [[9, 13], [16, 8], [20, 6], [25, 5], [Infinity, 4]]
 
+// The most houses in a scattered house group (#1019): every set of 2 to this
+// many rows, of columns, or of regions is checked beside the runs, bands and
+// stacks. 1 turns scattered groups off. The measurements that set it are in
+// OPTIMIZATION_LOG.md.
+const SCATTER_MAX_HOUSES = 2
+
 // The most candidate states a line keeps its support for (`lineSupport`). At
 // 1024 the LMD fixtures' hit rate is within half a point of an unbounded map,
 // and an entry costs 200-340 bytes, so a full map holds at most 0.35 MB per
@@ -482,6 +488,21 @@ function houseGroups (instance, puzzle, lo, hi) {
   } else {
     for (const cells of regions) add(helpers.naming.getCageName('region', cells), 1, cells)
   }
+  // Scattered groups (#1019): any set of rows, of columns or of regions holds
+  // every digit once per house, consecutive or not. A set already added as a
+  // run, a band or a stack covers the same cells and is skipped by `add`.
+  const rowList = rowHouses.flatMap((cells, r) => cells ? [{ name: r + 1, cells }] : [])
+  const colList = colHouses.flatMap((cells, c) => cells ? [{ name: c + 1, cells }] : [])
+  const regionList = regions.map(cells => ({ name: helpers.naming.getCageName('region', cells), cells }))
+  for (const [list, label] of [
+    [rowList, names => `rows ${names.join(', ')}`],
+    [colList, names => `columns ${names.join(', ')}`],
+    [regionList, names => names.join(' and ')]
+  ]) {
+    for (const subset of subsets(list, 2, SCATTER_MAX_HOUSES)) {
+      add(label(subset.map(h => h.name)), subset.length, subset.flatMap(h => h.cells))
+    }
+  }
 
   const lines = instance.lines.filter(line => line.length >= 3)
   const onLine = new Set(lines.flat())
@@ -512,17 +533,32 @@ function houseGroups (instance, puzzle, lo, hi) {
   return instance.houseGroups
 }
 
-// A line's support kept to the fillings that put its cap of t or more in the
-// house group: enumerateSupport with `need`. The answer depends only on the line's
-// candidates, so each part keeps its last answer per t and reuses it while the
-// candidates stand.
-function filteredSupport (part, cand, lo, t) {
-  const key = cand.join()
+// Every subset of `list` with `least` to `most` members, in list order.
+function subsets (list, least, most) {
+  const out = []
+  const pick = (from, chosen) => {
+    if (chosen.length >= least) out.push(chosen)
+    if (chosen.length === most) return
+    for (let i = from; i < list.length; i++) pick(i + 1, [...chosen, list[i]])
+  }
+  pick(0, [])
+  return out
+}
+
+// A line's support kept to the fillings that put exactly `count` digits of t
+// or more in the house group: enumerateSupport with `need`. The answer depends
+// only on t, the count and the line's candidates (`pos` and `sees` are
+// geometry), so each part keeps it per such state in a map capped and cleared
+// like `lineSupport`'s, for the same reason: the search revisits states.
+function filteredSupport (part, cand, lo, t, count) {
+  const key = t + ':' + count + ':' + cand.join()
   part.filtered ??= new Map()
-  const last = part.filtered.get(t)
-  if (last && last.key === key) return last.support
-  const support = enumerateSupport(cand, part.sees, lo, { pos: part.pos, t, count: part.caps[t] })
-  part.filtered.set(t, { key, support })
+  let support = part.filtered.get(key)
+  if (support === undefined) {
+    if (part.filtered.size >= SUPPORT_CACHE_MAX) part.filtered.clear()
+    support = enumerateSupport(cand, part.sees, lo, { pos: part.pos, t, count })
+    part.filtered.set(key, support)
+  }
   return support
 }
 
@@ -583,7 +619,7 @@ function * groupCount (instance, puzzle) {
         if (sees === null || caps[t] === 0) continue
         const line = instance.groupLines[at]
         const cand = line.map(cell => masks[cell])
-        const { keep } = filteredSupport(part, cand, lo, t)
+        const { keep } = filteredSupport(part, cand, lo, t, caps[t])
         if (keep.every(mask => mask === 0)) {
           yield puzzle.stop(`${needs} ${demand} digits of ${t} or more, and ${helpers.naming.getCageName('Greatest Line', line)} cannot put its ${caps[t]} there`)
           return
