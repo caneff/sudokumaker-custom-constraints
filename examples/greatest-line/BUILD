@@ -2,6 +2,7 @@ unit(
     suites=[
         "build_link.test.py",
         "build_fixtures.test.py",
+        "generate.test.py",
         "convert_sudokupad.test.py",
         "line_model.test.py",
         "end-to-end.test.mjs",
@@ -10,6 +11,7 @@ unit(
         "required-digits.test.mjs",
         "update-strength.test.mjs",
         "support-cache.test.mjs",
+        "search-count.test.mjs",
         "soundness-harness.mjs",
     ],
 )
