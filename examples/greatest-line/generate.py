@@ -165,7 +165,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--seed", type=int, default=1, help="first seed to try")
     p.add_argument("--budget", type=float, default=600, help="seconds to search")
-    p.add_argument("--lines", type=int, default=16, help="lines to place")
+    p.add_argument("--lines", type=int, default=12, help="lines to place")
     p.add_argument("--out", default=HERE / "gen.json")
     args = p.parse_args()
     deadline = time.monotonic() + args.budget
