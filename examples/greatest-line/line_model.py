@@ -23,13 +23,19 @@ def rule_holds(digits):
     )
 
 
-def build_model(lines, givens=()):
+def build_model(lines, givens=(), regions=None, dots=()):
     """(model, x) for sudoku with `givens` ({(row, column): digit}) and the
     Greatest Line rule on each of `lines` (lists of (row, column)). `x` maps
-    (row, column) to its variable."""
-    m, x = sudoku_model(N, boxes(N, 3, 3))
+    (row, column) to its variable. `regions` (cell lists) replaces the 3x3
+    boxes; each of `dots`, (cell, cell, ratio), says one digit of the pair is
+    `ratio` times the other, a Kropki dot."""
+    m, x = sudoku_model(N, boxes(N, 3, 3) if regions is None else regions)
     for cell, v in dict(givens).items():
         m.Add(x[cell] == v)
+    for k, (a, b, ratio) in enumerate(dots):
+        a_big = m.NewBoolVar(f"dot{k}")
+        m.Add(x[a] == ratio * x[b]).OnlyEnforceIf(a_big)
+        m.Add(x[b] == ratio * x[a]).OnlyEnforceIf(a_big.Not())
     for k, line in enumerate(lines):
         _post_line(m, x, [tuple(cell) for cell in line], k)
     return m, x
@@ -44,10 +50,11 @@ def _post_line(m, x, line, k):
             m.Add(x[g] > x[a] + x[b]).OnlyEnforceIf(is_g[i])
 
 
-def unique_solution(lines, givens, limit=60):
+def unique_solution(lines, givens, limit=60, regions=None, dots=()):
     """The board's one solution as {(row, column): digit}, or None when it has
-    none or several. Raises TimeoutError on no verdict."""
-    m, x = build_model(lines, givens)
+    none or several. Raises TimeoutError on no verdict. `regions` and `dots`
+    as build_model takes them."""
+    m, x = build_model(lines, givens, regions, dots)
     first, unique = solve_unique(m, x, limit)
     return first if unique else None
 
