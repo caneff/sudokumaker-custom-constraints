@@ -11,7 +11,7 @@ component checks nothing else. Spec: #1002.
 
 The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
 
-https://sudokumaker.app/p/7RbWnJrzqL
+https://sudokumaker.app/p/b6WNRthLmR
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from. The
 four LMD timing fixtures are under `## Timing`.
