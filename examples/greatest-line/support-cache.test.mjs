@@ -4,7 +4,8 @@
 // instance walked through a random sequence of states with revisits: each
 // `update` yields exactly what a fresh instance yields on that state, and a
 // revisited state is answered without enumerating again. A pool larger than
-// the cache runs the same walk through evictions.
+// the cache runs the same walk through evictions, and a state the full cache
+// dropped is enumerated again.
 // Run: node examples/greatest-line/support-cache.test.mjs
 
 import assert from 'assert'
@@ -32,7 +33,7 @@ const HOUSES = [[0, 1, 2]]
 // The house may repeat a digit: a dead state is compared like a live one.
 // Each state is a list of candidate lists, one per cell. Each draw has its own
 // seed: one makeRng stream repeats after a few hundred states, too few to fill
-// the cache.
+// the cache (#1028).
 function statePool (size, lo, hi) {
   const pool = new Map()
   for (let tries = 0; pool.size < size; tries++) {
@@ -70,6 +71,14 @@ for (const [lo, hi] of [[1, 9], [0, 8]]) {
   const calls = walk(`${lo}-${hi} within the cap`, small, 300)
   assert.ok(calls <= small.length, `${lo}-${hi}: ${calls} enumerations over ${small.length} states revisited 300 times; each revisit should hit the cache`)
   // More states than it holds: evictions never return a wrong answer.
-  walk(`${lo}-${hi} past the cap`, statePool(CAP + 5, lo, hi), 3 * (CAP + 5))
+  const big = statePool(CAP + 5, lo, hi)
+  walk(`${lo}-${hi} past the cap`, big, 3 * (CAP + 5))
+  // And the cache is bounded: after every state once, in order, the first
+  // has been dropped and costs an enumeration again.
+  const inst = construct(counted, 'greatest-line', Array.from({ length: N }, (_, i) => i))
+  for (const state of big) changesOn(counted, inst, state)
+  const before = globalThis.enumerateCalls
+  changesOn(counted, inst, big[0])
+  assert.strictEqual(globalThis.enumerateCalls, before + 1, `${lo}-${hi}: after ${big.length} states the first is still cached; the cache never evicts`)
 }
 console.log('PASS')

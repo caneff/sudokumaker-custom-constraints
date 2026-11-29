@@ -10,6 +10,7 @@ numbers that decided it. Read this before trying a new one.
 | Cutoff keyed on digits: enumerate up to `ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = 13` cells when the range has at most 9 digits; wider ranges keep 8 | kept (#1007) | 1-9, one call, every cell open: 13 cells at most 2.8 ms in contiguous house shapes, 15.3 ms with every third cell in one house (below) | The Greatest Line 0.75× cold, 400 → 0 ms after-logical; Dorlir's Line DNF → 100 ms cold, 0 ms after-logical; Olive Garden DNF → DNF | The Greatest Line, Dorlir's Line, Olive Garden (the fixtures with lines over 8 cells), 1-9 | #1007 |
 | Cutoff for wider ranges keyed on the digit count: `ENUMERATE_MAX_CELLS` becomes a table, 8 cells up to 16 digits, 6 up to 20, 5 up to 25, 4 above (it was 8 for every range over 9 digits) | kept (#1002 fix round) | one call, every cell open, the line inside one house: 1-16 8 cells 5.4 ms, 1-20 6 cells 5.8 ms, 1-25 5 cells 6.0 ms, 1-29 4 cells 1.7 ms (was 386.8 ms at 8 cells) (below) | none: no fixture has more than 9 digits | mock probe only; weaker than the frozen floor on lines of 5-8 cells above 16 digits, a range the never-weaker sweep does not draw | #1002 |
 | Grouped count: for each threshold t and each run of row or column houses (or box band, stack, or irregular region), refute when the lines' geometric caps plus the free cells that can reach t fall short of the group's demand, and at equality force the free cells and filter the lines' support; one board-level component in the same segment, houses found by seen-cell queries | kept (Chris's ruling 2026-11-29: "those are minor slowdowns compared to enabling new power", the new power being boards like eight columns refuted) | soundness: 186 pools, 0 violations; caps exact against brute force on 900 short lines; mock setup 7-36 ms (groups and caps), first sweep up to 100 ms on Dorlir's Line's two 13-cell lines, later sweeps under 0.25 ms | NO SHIP on all three boards that finish: shipped 1.67× cold, The Greatest Line 1.33× cold, Dorlir's Line 2.00× cold and 0 → 100 ms after-logical; Quartet and Olive Garden DNF → DNF; eight columns DNF → refuted (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1014 |
+| Support cache across search states: each line keeps a map from its candidate key to its support, capped at `SUPPORT_CACHE_MAX = 1024` states and cleared when full (it kept the last state only) | pending: Chris decides from the timing | soundness: 190 pools, 0 violations; cached answer equals a fresh one over 300-step walks with revisits and past-cap walks of 3,087 steps; hit rate at 1024 91.6-98.8% against 63.6-91.6% for the last state only (below) | pending | LMD fixtures + eight-columns, 1-9 | #1018 |
 
 ## The fallback threshold
 
@@ -280,3 +281,31 @@ time-link: app-solve.mjs: .scratch/links/A-timing-fixture-olive-garden.txt: all 
 The first eight-columns run carried the driver's busy-load warning (load
 19.3) and the pair's run did too (16.2 to 28.6); a refusal is a refusal
 under any load. No row with a time carried one.
+
+## The support cache size (#1018)
+
+The line's support depends only on its candidates (`sees` is latched geometry,
+the digit range fixed for the solve), and the app's search revisits states it
+has seen. The cap was chosen from the hit rate a map of each size would get on
+the fixtures. A scratch probe ran each fixture's search through the real
+solver bundle in Node (`solveDocument`, every logic step type on, so not the
+app's own cold search), with the tree component patched to replay every
+line's sequence of candidate keys through simulated maps of each size,
+cleared when full; cap 1 is the old last-state cache. The search does not
+depend on the cache, so one run gives every size. Quartet did not finish in
+90 s and is the partial run at that point; eight columns is refuted at setup
+by the grouped count, so no line search runs. 2026-11-29.
+
+| Fixture | Line calls | Distinct states (most on one line) | 1 | 16 | 64 | 256 | 1024 | 4096 | unbounded |
+|-|-|-|-|-|-|-|-|-|-|
+| The Greatest Line | 2,205 | 186 (33) | 85.4% | 91.1% | 91.6% | 91.6% | 91.6% | 91.6% | 91.6% |
+| Dorlir's Line | 1,530 | 114 (18) | 91.6% | 92.4% | 92.5% | 92.5% | 92.5% | 92.5% | 92.5% |
+| Olive Garden | 193,856 | 3,147 (545) | 63.6% | 74.0% | 90.9% | 98.3% | 98.4% | 98.4% | 98.4% |
+| Quartet (90 s, partial) | 7,774,000 | 54,226 (13,083) | 75.5% | 86.8% | 94.2% | 98.1% | 98.8% | 99.2% | 99.3% |
+| Eight columns | 0 | refuted at setup | — | — | — | — | — | — | — |
+
+An entry costs 200-340 bytes on the heap (Node, `--expose-gc`, 4-cell lines
+about 195 B, 13-cell lines about 335 B), so a full map of 1024 holds at most
+0.35 MB per line and a 4096 map 1.4 MB. 1024 is within half a point of the
+unbounded map on every fixture; 4096 gains 0.4 points on Quartet for four
+times the memory.
