@@ -36,18 +36,12 @@ const lines = board.lines.map(line => line.map(([r, c]) => r * N + c))
 }
 
 // Whatever the app's logical solver fills is gen.json's. The board is picked
-// for search (#1037), so logic need not finish it.
+// for search (#1037): today logic places nothing past the givens, so this
+// guards a future deduction that does. Plain sudoku is shown not unique by
+// build_link.test.py.
 {
   const logic = await logicalSolveDocument(structuredClone(doc))
   assert.ok([...logic.grid].every((ch, i) => ch === '.' || ch === solution[i]), 'logic filled a wrong digit')
-}
-
-// Without the lines, plain sudoku logic stalls on the givens: the rule does the
-// work. (build_link.test.py proves the givens alone are not unique.)
-{
-  const plain = structuredClone(doc)
-  plain.puzzle.constraints = plain.puzzle.constraints.filter(c => c.definition?.name !== 'Greatest Line')
-  assert.strictEqual((await logicalSolveDocument(plain)).solved, false, 'plain sudoku logic finishes the givens')
 }
 
 // A full grid entered: the true grid stands, and a relabelling of it (still a
