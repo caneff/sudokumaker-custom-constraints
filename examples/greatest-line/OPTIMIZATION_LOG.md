@@ -12,6 +12,8 @@ numbers that decided it. Read this before trying a new one.
 | Grouped count: for each threshold t and each run of row or column houses (or box band, stack, or irregular region), refute when the lines' geometric caps plus the free cells that can reach t fall short of the group's demand, and at equality force the free cells and filter the lines' support; one board-level component in the same segment, houses found by seen-cell queries | kept (Chris's ruling 2026-11-29: "those are minor slowdowns compared to enabling new power", the new power being boards like eight columns refuted) | soundness: 186 pools, 0 violations; caps exact against brute force on 900 short lines; mock setup 7-36 ms (groups and caps), first sweep up to 100 ms on Dorlir's Line's two 13-cell lines, later sweeps under 0.25 ms | NO SHIP on all three boards that finish: shipped 1.67× cold, The Greatest Line 1.33× cold, Dorlir's Line 2.00× cold and 0 → 100 ms after-logical; Quartet and Olive Garden DNF → DNF; eight columns DNF → refuted (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1014 |
 | Support cache across search states: each line keeps a map from its candidate key to its support, capped at `SUPPORT_CACHE_MAX = 1024` states and cleared when full (it kept the last state only) | pending: Chris decides from the timing | soundness: 190 pools, 0 violations; cached answer equals a fresh one over 300-step walks with revisits and past-cap walks of 3,087 steps; hit rate at 1024 91.6-98.8% against 63.6-91.6% for the last state only (below) | shipped 1.00× cold, 0 → 0 ms after-logical (NO SHIP); The Greatest Line 0.75× cold (SHIP); Dorlir's Line 1.00× cold, 100 → 0 ms after-logical (SHIP); eight columns refuted → refuted; Quartet and Olive Garden DNF (the driver refused on an all-timeout cold baseline) (below) | shipped board + LMD fixtures + eight-columns, 1-9 | #1018 |
 | Required digits: the enumeration also returns the digits every legal filling holds; the line records the new ones by replacing itself with a copy that remembers them plus a built-in `RequiredDigitsComponent` over the line, so the app's hidden-single and pointing steps read them (no `puzzle.state`); the long-line fallback records none | kept (SHIP, Chris's ruling 2026-11-29) | soundness: 190 pools, 0 violations, a recorded digit the truth lacks counted as one; required digits exact against brute force on 494 short-line states | shipped board 0.22× cold, 0 → 0 ms after-logical; The Greatest Line 0.25× cold, 100 → 0 ms after-logical; Dorlir's Line 1.00× on both rows; Quartet and Olive Garden DNF (driver refusal); eight columns refuted → refuted (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1017 |
+| Scattered house groups: every pair of rows, of columns and of regions (`SCATTER_MAX_HOUSES = 2`) is a grouped-count group beside the runs, bands and stacks | pending: Chris decides (on in the PR, the worker's recommendation) | soundness: 196 pools, 0 violations; Node logical solve: Quartet goes from 81 cells open to solved (k = 2; k = 3, 4 and 9 solve nothing more and cost more), the other boards unchanged (below) | `just time-link`, verdicts by hand: shipped 2.00× cold, 0 → 0 ms after-logical (NO SHIP); The Greatest Line 1.00× (NO SHIP); Dorlir's Line 3.00× (NO SHIP); eight columns refuted → refuted; Quartet and Olive Garden not run (baseline DNF on record) (below) | shipped board + LMD fixtures + eight-columns, 1-9; `just time` refused (`main.js` changed) | #1019 |
+| Live line caps: a line's cap in a house group also bounded by its cells whose current support reaches t, read from the line component's own support cache (`main.js` passes the line components); `LIVE_CAPS` | pending: Chris decides (off in the PR, the worker's recommendation) | soundness: 196 pools, 0 violations, plus 4 live-caps pools in the gate; Node logical solve: no board gains, 1.5-2× slower (filtered enumerations on the shipped board 452 → 8,604) (below) | `just time-link`, verdicts by hand: shipped 1.50× cold, 0 → 100 ms after-logical (NO SHIP); The Greatest Line 3.00×, 0 → 100 ms (NO SHIP); Dorlir's Line 1.00×, 0 → 100 ms (NO SHIP); eight columns refuted → refuted; Quartet and Olive Garden not run (below) | same | #1019 |
 
 ## The fallback threshold
 
@@ -407,3 +409,108 @@ Garden and eight columns have no ratio. On the board
 `required-digits.test.mjs` builds, the app's logical solver replaces four
 by-contradiction trials with one pointing step; the fixtures were not traced
 step by step.
+
+## Live caps and scattered groups (#1019)
+
+Two stronger forms of #1014's grouped count, deferred there, each timed
+alone against the committed links (which carry #1014, #1017 and #1018).
+Chris decides which ships; the PR has scattered groups on and live caps off.
+The README's `### Live caps and scattered groups (#1019)` holds every timing
+row verbatim.
+
+**Scattered groups.** Any set of rows (or columns, or regions) holds every
+digit once per house, consecutive or not. Checking every subset is about
+12,000 checks per call, so the subset rule was measured: groups of up to k
+houses of one kind. Node logical solve through the solver bundle (all logic
+steps on), the tree component with `SCATTER_MAX_HOUSES` patched, 2026-11-29,
+before #1017 and #1018 were merged:
+
+| Board | k = 1 (off) | k = 2 | k = 3 | k = 9 (all) |
+|-|-|-|-|-|
+| shipped | 2,229 ms, solved | 2,359 ms, solved | 2,927 ms, solved | 5,642 ms, solved |
+| The Greatest Line | 314 ms, solved | 371 ms, solved | 312 ms, solved | 412 ms, solved |
+| Dorlir's Line | 209 ms, solved | 301 ms, solved | 379 ms, solved | 486 ms, solved |
+| Quartet | 2,087 ms, 81 open | 4,603 ms, solved | 5,857 ms, solved | 12,768 ms, solved |
+| Olive Garden | 8,820 ms, solved | 8,263 ms, solved | 8,868 ms, solved | 12,922 ms, solved |
+| eight columns | refuted at setup | refuted | refuted | refuted |
+
+k = 4 on the shipped board: 3,713 ms, solved. k = 2 is the smallest rule that
+solves Quartet, and nothing larger solves more, so k = 2. On Quartet the
+groups that reach equality are rows 1 and 9 and three pairs of its
+irregular regions. The other rule the ticket names, the houses a set of lines
+crosses, was not built: pairs already gain all there is to gain on these
+boards.
+
+The first `just time` run of scattered groups alone, against the committed
+links before #1017 and #1018 were merged, verbatim:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line | 800ms | 1000ms | 1.25 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 400ms | 500ms | 1.25 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) | 200ms | 300ms | 1.50 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 0ms | 100ms | ∞ | FAIL |
+two-row rule: NO SHIP
+timing-fixture-quartet.txt:
+RuntimeError: app-solve.mjs: /tmp/tmp1nkrdcod/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+timing-fixture-olive-garden.txt:
+RuntimeError: app-solve.mjs: /tmp/tmptawma3ak/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-eight-columns.txt) | refuted (no time) | refuted (no time) | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-eight-columns.txt) after-logical | refuted (no time) | refuted (no time) | — | NO TIME |
+two-row rule: NO TIME
+```
+
+**Live caps.** The ticket asked for the cap to be read from the line's own
+enumeration, not a second one. The grouped count reads each line's support
+through `lineSupport` on the line's component, which `main.js` now passes
+it, so the line component and the grouped count share one cache. A cap is
+the smaller of the geometric cap and the number of the line's cells in the
+group whose support still reaches t. Node logical solve, live caps on
+against off, scattered groups off, 2026-11-29, after #1018 was merged, two
+runs each:
+
+| Board | off | on |
+|-|-|-|
+| shipped | 2,623 / 2,635 ms | 5,547 / 5,110 ms |
+| The Greatest Line | 303 / 312 ms | 490 / 431 ms |
+| Dorlir's Line | 236 / 242 ms | 453 / 405 ms |
+| Olive Garden | 7,753 / 4,823 ms | 5,669 / 5,317 ms |
+
+Every board ends where it did without live caps (Quartet stays at 81 cells
+open). The cost is in the filtering at equality: on the shipped board the
+grouped count ran 9,653 sweeps and 452 filtered enumerations with live caps
+off, and 16,002 sweeps and 8,604 filtered enumerations with them on. Tighter
+caps reach equality far more often, and each equality filters every line
+in the group.
+
+**The filtered-support cache** (#1018 review, S3). `filteredSupport` kept
+only its last answer per t. It now keeps a map per part keyed on t, the
+count and the line's candidates, capped at `SUPPORT_CACHE_MAX` and cleared
+when full, like `lineSupport`. Hit rates measured as #1018 measured the
+line cache: each fixture's search through the solver bundle
+(`solveDocument`, every logic step type on), every part's key sequence
+replayed through simulated caches. "Last per t" is the old cache. Quartet
+with live caps gives no reading: its search did not end, and it blocks the
+event loop, so the probe's 90 s report never ran before its 150 s timeout.
+With scattered groups its search ends. 2026-11-29.
+
+| Fixture | Form | Calls | Distinct | last per t | 16 | 64 | 256 | 1024 | unbounded |
+|-|-|-|-|-|-|-|-|-|-|
+| shipped | live caps | 698,433 | 10,010 | 81.1% | 92.3% | 98.1% | 98.5% | 98.6% | 98.6% |
+| The Greatest Line | live caps | 113,008 | 8,465 | 87.0% | 90.2% | 92.4% | 92.5% | 92.5% | 92.5% |
+| Dorlir's Line | live caps | 97,591 | 7,462 | 91.5% | 92.0% | 92.4% | 92.4% | 92.4% | 92.4% |
+| Olive Garden | live caps | 75,533 | 6,335 | 91.0% | 91.2% | 91.6% | 91.6% | 91.6% | 91.6% |
+| shipped | scattered groups | 35,582 | 886 | 83.4% | 97.4% | 97.5% | 97.5% | 97.5% | 97.5% |
+| The Greatest Line | scattered groups | 10,501 | 862 | 81.7% | 85.4% | 90.0% | 91.8% | 91.8% | 91.8% |
+| Dorlir's Line | scattered groups | 20,449 | 2,414 | 88.0% | 87.8% | 88.2% | 88.2% | 88.2% | 88.2% |
+| Olive Garden | scattered groups | 38,094 | 2,021 | 58.1% | 75.5% | 87.4% | 94.7% | 94.7% | 94.7% |
+| Quartet | scattered groups | 825,214 | 5,925 | 83.3% | 91.4% | 97.3% | 99.2% | 99.3% | 99.3% |
+
+At 1024 the map equals the unbounded one on every fixture, and it gains
+0.9-36.6 points over the last-per-t cache. An entry holds the same `{ keep, asG }`
+support as a line-cache entry (200-340 bytes, #1018's measure) plus a key a
+few characters longer. The map was not timed alone: it ships inside each
+form's candidate links above.
