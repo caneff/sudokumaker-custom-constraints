@@ -24,6 +24,9 @@ const { rnd, pick } = makeRng(1004)
 const mod = load('GreatestLineComponent.js', ['enumerateMaxCells', 'lineHighSets', 'lineCaps'])
 // The enumeration cutoff the component uses for the range lo..hi.
 const thresholdFor = (lo, hi) => mod.enumerateMaxCells(hi - lo + 1)
+// The enumeration's position masks are 32-bit (#1024): no cutoff may let a
+// line of 32 cells or more into it, for any digit count the app supports.
+for (let digits = 1; digits <= 30; digits++) assert.ok(mod.enumerateMaxCells(digits) <= 31, `the cutoff for ${digits} digits passes 31 cells`)
 
 const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
 
@@ -168,6 +171,59 @@ for (const r of [[1, 9], [1, 6], [0, 8], [1, 16]]) {
     bad += res.failures
     pools++
     assert.ok(housePruned > 0, `${label}: the house step never pruned a cell off the line, so the pool proves nothing`)
+  }
+}
+
+// The house step on lines of 32 cells or more (#1024): a full house holding
+// line positions i and i + 32, which a 32-bit position mask folds onto one
+// bit. Half the draws put the line's two largest digits there, the case where
+// folding them undercounts the house's high cells.
+function drawLongHouse (n, lo, hi) {
+  const digits = legalLine(rnd, n, lo, hi)
+  if (!digits) return null
+  const cells = shuffle(rnd, range(0, n - 1))
+  const i = (rnd() * (n - 32)) | 0
+  if (rnd() < 0.5) {
+    const byValue = range(0, n - 1).sort((a, b) => digits[b] - digits[a])
+    for (const [p, cell] of [[i, byValue[0]], [i + 32, byValue[1]]]) {
+      const q = cells.indexOf(cell)
+      ;[cells[p], cells[q]] = [cells[q], cells[p]]
+    }
+  }
+  const used = new Set()
+  const inHouse = []
+  for (const c of [cells[i], cells[i + 32], ...shuffle(rnd, range(0, n - 1))]) {
+    if (used.has(digits[c]) || (inHouse.length >= 2 && rnd() < 0.5)) continue
+    used.add(digits[c])
+    inHouse.push(c)
+  }
+  const restDigits = shuffle(rnd, range(lo, hi).filter(d => !used.has(d)))
+  const rest = restDigits.map((_, k) => n + k)
+  const truth = {}
+  for (let k = 0; k < n; k++) truth[k] = digits[k]
+  rest.forEach((c, k) => { truth[c] = restDigits[k] })
+  return { truth, cells, house: [...inHouse, ...rest], digits }
+}
+for (const [lo, hi] of [[1, 9], [1, 16]]) {
+  installGlobals(lo, hi)
+  for (const n of [33, 40, 64]) {
+    const label = `full house, ${n}-cell line, ${lo}-${hi}`
+    const res = fuzzSoundness(label, {
+      iters: 400,
+      draw: () => {
+        const { truth, cells, house, digits } = drawLongHouse(n, lo, hi)
+        return {
+          truth,
+          seed: makeSeeder(rnd, range(lo, hi), ['pin', 'pin', 'subset']),
+          houses: [house],
+          parts: [{ mod, inst: construct(mod, 'greatest-line', cells, Object.keys(truth).map(Number)) }],
+          note: `line ${cells.map(c => digits[c]).join(',')} house ${JSON.stringify(house)}`
+        }
+      }
+    })
+    bad += res.failures
+    pools++
+    assert.ok(res.fired > 0, `${label}: the component never pruned, so the pool proves nothing`)
   }
 }
 
