@@ -15,4 +15,11 @@ unit(
         "search-count.test.mjs",
         "soundness-harness.mjs",
     ],
+    py_edges={
+        # Starts the app-solver scripts under Node, which no import shows.
+        "generate.py": [
+            "examples/_shared/bundle-logic.mjs:js",
+            "examples/_shared/bundle-search-count.mjs:js",
+        ],
+    },
 )
