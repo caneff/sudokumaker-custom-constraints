@@ -7,6 +7,7 @@ unit(
         "end-to-end.test.mjs",
         "eight-columns.test.mjs",
         "greatest-line.test.mjs",
+        "required-digits.test.mjs",
         "update-strength.test.mjs",
         "soundness-harness.mjs",
     ],

@@ -217,10 +217,15 @@ const MAX_LOGIC_STEPS = 100000
 // and finishes boards the quiet path leaves open. Returns `{ grid, solved }`:
 // the grid as a digit string with '.' for a cell logic left open, and whether
 // every cell holds a digit. Throws when a step reports a broken board.
-export async function logicalSolveDocument (doc) {
+// With `trace`, the answer also carries `candidates`, each cell's final
+// candidate mask (bit d for digit d), and `deductions`, the description of
+// every deduction the steps applied, in order: `{ type, parameters }` as the
+// bundle's verbose results give it (VerboseChangeApplier.getVerboseResults).
+export async function logicalSolveDocument (doc, { trace = false } = {}) {
   const cellCount = doc.puzzle.width * doc.puzzle.height
   return withStartedWorker(doc, worker => {
     let last = null
+    const deductions = []
     for (let steps = 0; ; steps++) {
       if (steps === MAX_LOGIC_STEPS) throw new Error(`logic did not settle in ${MAX_LOGIC_STEPS} steps`)
       worker.onmessage({ data: { type: 'step' } })
@@ -228,13 +233,17 @@ export async function logicalSolveDocument (doc) {
       if (!update) throw new Error('no update message from a logic step')
       if (!update.valid) throw new Error(`a logic step broke the board: ${update.error ?? '(no message)'}`)
       if (update.sudokuData) last = update.sudokuData
+      for (const result of update.deductionResults ?? []) deductions.push(result.description)
       if (!update.changed) break
     }
     let grid = ''
     for (let i = 0; i < cellCount; i++) {
       grid += last[i * 2] === EMPTY_VALUE ? '.' : String(last[i * 2])
     }
-    return { grid, solved: !grid.includes('.') }
+    const answer = { grid, solved: !grid.includes('.') }
+    if (!trace) return answer
+    const candidates = Array.from({ length: cellCount }, (_, i) => last[i * 2 + 1])
+    return { ...answer, candidates, deductions }
   }, { verbose: true })
 }
 

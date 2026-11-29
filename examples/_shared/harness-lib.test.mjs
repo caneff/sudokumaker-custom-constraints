@@ -566,6 +566,45 @@ assert.deepStrictEqual(columnsOf(9)[8], [8, 17, 26, 35, 44, 53, 62, 71, 80])
   assert.throws(() => waker.wake(), NEVER_YIELDED, 'makeWaker goes red on a change built and never yielded')
 }
 
+// replaceComponent: the app's terminal swap, and the digits it records
+// docs/research/bundle-api-reference.md, `replaceComponent`: the change ends the
+// drain, the component that yielded it is unregistered and the replacements
+// registered. A RequiredDigitsComponent among them records that its cells hold
+// its digits (`handleRequiredDigitsComponent`), so fuzzSoundness counts a
+// recorded digit the truth's cells lack as a violation, as it counts a lost
+// candidate. A replacement that is not a RequiredDigitsComponent takes the
+// part's place in fixpointAll; none at all drops the part.
+{
+  installGlobals(1, 3)
+  // Records `values` over cells 0 and 1 once, then runs as its copy.
+  const recorder = values => ({
+    * update (inst, p) {
+      if (inst.copy) { inst.copy.runs++; return }
+      yield p.replaceComponent(inst, [{ copy: { runs: 0 } }, new RequiredDigitsComponent('rec', values, [0, 1])])
+      throw new Error('the drain went on past a terminal change')
+    },
+    validate: () => true
+  })
+  const p = makePuzzle({ 0: 1, 1: 2 }, () => [1, 2, 3])
+  const part = { mod: recorder([2]), inst: {} }
+  fixpointAll([part], p)
+  assert.deepStrictEqual(part.inst, { copy: { runs: 1 } }, 'the replacement runs in place of the part')
+  assert.deepStrictEqual(p.requiredRecords(), [{ values: [2], cells: [0, 1] }], 'the recorded digits')
+
+  const dropped = { mod: { * update (inst, p) { yield p.replaceComponent(inst, []) } }, inst: {} }
+  fixpointAll([dropped], makePuzzle({ 0: 1 }, () => [1, 2]))
+  assert.strictEqual(dropped.removed, true, 'a replacement with no component drops the part')
+
+  const run = values => fuzzSoundness('recorder', {
+    iters: 5,
+    log: () => {},
+    draw: () => ({ truth: { 0: 1, 1: 2 }, seed: () => [1, 2, 3], parts: [{ mod: recorder(values), inst: {} }] })
+  })
+  assert.strictEqual(run([1, 2]).violations, 0, 'digits the truth holds are sound')
+  assert.strictEqual(run([3]).violations, 5, 'a digit the truth lacks is a violation')
+  assert.strictEqual(run([1, 1]).violations, 5, 'a digit recorded twice that the truth holds once is a violation')
+}
+
 // finishHarness: the exit status is the verdict
 {
   const run = ok => execFileSync(process.execPath, ['--input-type=module', '-e',

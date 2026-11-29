@@ -9,34 +9,11 @@
 // Run: node examples/greatest-line/eight-columns.test.mjs
 
 import assert from 'assert'
-import { join } from 'path'
-import { readFileSync } from 'fs'
-import { decodeLinkFile, logicalSolveDocument } from '../_shared/bundle-solve-lib.mjs'
+import { logicalSolveDocument } from '../_shared/bundle-solve-lib.mjs'
+import { MAIN, treeFixture as fixture } from './fixture.mjs'
 
-const HERE = import.meta.dirname
-const MAIN = readFileSync(join(HERE, 'main.js'), 'utf8')
-// The wire type of the regions constraint (docs/gotchas.md #9).
-const REGIONS = 1
 const GROUPED = /^puzzle\.addConstraintComponent\(new GreatestLineComponent\('Greatest Line', input\.groups.*$/m
 assert.match(MAIN, GROUPED, 'main.js registers the grouped count on its own line')
-
-// The fixture with the tree's code, `backend` as its main code; `houses` false
-// makes it a "custom" board without its regions constraint, and `lines`
-// replaces its drawn groups.
-function fixture ({ backend = MAIN, houses = true, lines = null } = {}) {
-  const doc = decodeLinkFile(join(HERE, 'timing-fixture-eight-columns.txt'))
-  const mine = doc.puzzle.constraints.find(c => c.definition?.name === 'Greatest Line')
-  mine.definition.backend.code = backend
-  const [component] = mine.definition.components
-  assert.strictEqual(component.name, 'GreatestLineComponent')
-  component.code = readFileSync(join(HERE, 'GreatestLineComponent.js'), 'utf8')
-  if (!houses) {
-    doc.puzzle.type = 'custom'
-    doc.puzzle.constraints = doc.puzzle.constraints.filter(c => c.type !== REGIONS)
-  }
-  if (lines) mine.input.groups = lines.map(cells => ({ cells, value: '' }))
-  return doc
-}
 
 await assert.rejects(
   logicalSolveDocument(fixture()),
