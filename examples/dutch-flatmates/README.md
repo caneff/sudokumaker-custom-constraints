@@ -200,8 +200,9 @@ Read from the source (`examples/_shared/time_example.py`, `searchable_link.py`):
 - The candidate is built in-process by `link_swap.swap_build`, the committed
   link with the working-tree component and backend swapped in, the baseline
   backend found by `resolve_backend_file`
-  among `main.js`/`main-global.js` at git HEAD. Both are met here: `main.js`
-  has to be committed before the run, or it refuses naming that.
+  among `main.js`/`main-global.js` at git HEAD, else at the merge base with
+  `origin/HEAD` (#1033). Both are met here: `main.js` has to be committed
+  before the run, or it refuses naming that.
 
 So `just time dutch-flatmates` needs no flag and runs in strip mode. It was run
 on this example (Timing, below).
@@ -368,4 +369,3 @@ more run, same board and command. This board's path is unchanged:
 
 The candidate's times (12900 / 12100 ms) are no slower than the last run's
 (13200 / 12300 ms).
-

@@ -96,6 +96,42 @@ def _git_commit_all(example_dir):
     )
 
 
+def _point_origin_at_head(repo_dir, symbolic=True):
+    """Give a fixture repo the default-branch ref a real clone has:
+    origin/main at the current HEAD, and origin/HEAD naming it (left out when
+    symbolic is False: a remote added by hand has none). Commits made after
+    this call are the branch's own, past the base revision."""
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    subprocess.run(
+        ["git", "update-ref", "refs/remotes/origin/main", head],
+        cwd=repo_dir,
+        check=True,
+    )
+    if not symbolic:
+        return
+    subprocess.run(
+        [
+            "git",
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+        cwd=repo_dir,
+        check=True,
+    )
+
+
+def base_doc_of(example_dir):
+    """The working-tree PUZZLE_LINK.txt, decoded: the doc run() reads."""
+    return decode_puzzle((example_dir / "PUZZLE_LINK.txt").read_text().strip())
+
+
 def _make_widget_example(
     example_dir, backend_src, component_src, backend_file="main.js", extra_files=None
 ):
@@ -740,6 +776,134 @@ if __name__ == "__main__":
         # has just regenerated one would otherwise go looking at the wrong file.
         assert "PUZZLE_LINK" in message, message
         assert not calls, "a refused run must not time anything"
+
+    # A branch that commits an edit to main.js, link untouched (#1033): HEAD's
+    # main.js no longer built the link, but the base revision's (the merge
+    # base with origin/HEAD) did. That base file is the baseline, and the
+    # working tree's copy of the same file is swapped into the candidate, so
+    # the run prints both rows and a verdict instead of refusing.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "branch-backend"
+        _make_widget_example(
+            example_dir, "console.log('base')\n", "function update(){return 1}\n"
+        )
+        _point_origin_at_head(example_dir)
+        (example_dir / "main.js").write_text("console.log('branch')\n")
+        _git_commit_all(example_dir)
+        assert (
+            resolve_backend_file(example_dir, base_doc_of(example_dir), "Widget Lines")
+            == example_dir / "main.js"
+        ), "the base revision's main.js built the link"
+        with fake_solve({B: [1000] * R + [800] * R, C: [500] * R + [400] * R}) as calls:
+            rows, ship = run(example_dir)
+        assert [r[1] for r in rows] == ["PASS", "PASS"], rows
+        assert ship == "SHIP"
+        assert calls == interleaved(False) + interleaved(True)
+
+        candidate_link = pathlib.Path(tmp) / "candidate.txt"
+        build_candidate_doc(
+            example_dir,
+            example_dir / "WidgetComponent.js",
+            candidate_link,
+            base_doc_of(example_dir),
+        )
+        got_backend = decode_puzzle(candidate_link.read_text().strip())["puzzle"][
+            "constraints"
+        ][0]["definition"]["backend"]["code"]
+        assert "branch" in got_backend and "base" not in got_backend, got_backend
+
+    # The refusal it was written for stands: a link rebuilt against code that
+    # neither HEAD nor the base revision holds has no baseline anywhere.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "branch-regenerated"
+        _make_widget_example(
+            example_dir, "console.log('base')\n", "function update(){return 1}\n"
+        )
+        _point_origin_at_head(example_dir)
+        (example_dir / "main.js").write_text("console.log('branch')\n")
+        _git_commit_all(example_dir)
+        (example_dir / "main.js").write_text("console.log('working')\n")
+        rebuilt = _widget_doc(
+            minify_js("console.log('working')\n"),
+            minify_js("function update(){return 1}\n"),
+        )
+        (example_dir / "PUZZLE_LINK.txt").write_text(encode_link(rebuilt) + "\n")
+        with fake_solve({B: [1], C: [1]}) as calls:
+            try:
+                run(example_dir)
+            except ValueError as e:
+                assert "no backend file" in str(e), str(e)
+            else:
+                raise AssertionError("a link with no baseline must be refused")
+        assert not calls, "a refused run must not time anything"
+
+    # A clone whose remote was added by hand has origin/main and no
+    # origin/HEAD: the merge base is taken against origin/main instead.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "no-origin-head"
+        _make_widget_example(
+            example_dir, "console.log('base')\n", "function update(){return 1}\n"
+        )
+        _point_origin_at_head(example_dir, symbolic=False)
+        (example_dir / "main.js").write_text("console.log('branch')\n")
+        _git_commit_all(example_dir)
+        assert (
+            resolve_backend_file(example_dir, base_doc_of(example_dir), "Widget Lines")
+            == example_dir / "main.js"
+        ), "origin/main stands in for a missing origin/HEAD"
+
+    # With no default-branch ref at all, the refusal says which commits it
+    # read and why no merge base was among them, rather than blaming a
+    # regenerated link alone.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "no-origin"
+        _make_widget_example(
+            example_dir, "console.log('base')\n", "function update(){return 1}\n"
+        )
+        (example_dir / "main.js").write_text("console.log('branch')\n")
+        _git_commit_all(example_dir)
+        try:
+            resolve_backend_file(example_dir, base_doc_of(example_dir), "Widget Lines")
+            raise AssertionError("expected a no-backend-match failure")
+        except ValueError as e:
+            assert (
+                "at HEAD (no origin/HEAD or origin/main to take a merge base with)"
+                in str(e)
+            ), str(e)
+
+    # A repo with no commit has no HEAD to read a backend at: refused by name.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "no-commit"
+        example_dir.mkdir()
+        (example_dir / "main.js").write_text("console.log('x')\n")
+        subprocess.run(["git", "init", "-q"], cwd=example_dir, check=True)
+        shipped = _widget_doc(
+            minify_js("console.log('x')\n"), minify_js("function update(){}\n")
+        )
+        try:
+            resolve_backend_file(example_dir, shipped, "Widget Lines")
+            raise AssertionError("expected a HEAD-is-not-a-commit failure")
+        except ValueError as e:
+            assert "HEAD is not a commit" in str(e), str(e)
+
+    # HEAD is read before the merge base: when each holds a different file
+    # that built the link's backend, HEAD's wins.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "head-first"
+        _make_widget_example(
+            example_dir,
+            "console.log('shipped')\n",
+            "function update(){return 1}\n",
+            extra_files={"main-global.js": "console.log('global')\n"},
+        )
+        _point_origin_at_head(example_dir)
+        (example_dir / "main.js").write_text("console.log('moved on')\n")
+        (example_dir / "main-global.js").write_text("console.log('shipped')\n")
+        _git_commit_all(example_dir)
+        assert (
+            resolve_backend_file(example_dir, base_doc_of(example_dir), "Widget Lines")
+            == example_dir / "main-global.js"
+        ), "HEAD's match must win over the merge base's"
 
     # ring_clues reaches the driver, and board= names the row's board label
     with tempfile.TemporaryDirectory() as tmp:
