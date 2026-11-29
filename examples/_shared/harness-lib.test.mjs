@@ -13,9 +13,9 @@ import {
 
 const { rnd } = makeRng()
 
-// makeRng: the LCG keeps its full 2^31 period, so no draw repeats within the
-// first 2^31. The float multiply lost the product's low bits and fell into a
-// short cycle: seed 1018 repeated at draw 15720 a value from draw 5254 (#1028).
+// makeRng: no value repeats in the first 50000 draws of seed 1018. A multiply
+// that drops the product's low bits repeats there at draw 15720 a value from
+// draw 5254, so this bound catches the short cycle (#1028).
 {
   const { rnd } = makeRng(1018)
   const seen = new Set()
