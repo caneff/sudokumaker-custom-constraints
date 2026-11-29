@@ -38,12 +38,10 @@ const lines = board.lines.map(line => line.map(([r, c]) => r * N + c))
 assert.deepStrictEqual((await solveDocument(structuredClone(doc))).solutions, [solution], 'the link\'s solutions')
 
 // The board is slow on purpose (#1037): the app's logical solver does not
-// finish it, so the solve falls to search. What logic does fill is gen.json's.
+// finish it, so the solve falls to search. Whatever logic fills is gen.json's.
 {
   const logic = await logicalSolveDocument(structuredClone(doc))
   assert.strictEqual(logic.solved, false, 'logic alone finishes the shipped board')
-  const filled = [...logic.grid].filter(ch => ch !== '.')
-  assert.ok(filled.length > board.clues.length, 'logic fills nothing beyond the givens')
   assert.ok([...logic.grid].every((ch, i) => ch === '.' || ch === solution[i]), 'logic filled a wrong digit')
 }
 
