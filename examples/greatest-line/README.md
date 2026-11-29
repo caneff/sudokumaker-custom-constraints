@@ -11,7 +11,7 @@ component checks nothing else. Spec: #1002.
 
 The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
 
-https://sudokumaker.app/p/j7FFG86rdg
+https://sudokumaker.app/p/DTDTHmjfFD
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from. The
 four LMD timing fixtures are under `## Timing`.
@@ -77,6 +77,36 @@ range comes from `helpers.digits`.
   `main.js` has every component watch the whole board, and the line's
   support is cached on its candidates. Timing and why it shipped:
   `OPTIMIZATION_LOG.md` (#1007).
+- **Grouped count (#1014).** One more component of the same segment,
+  registered once by `main.js` after the lines with every line and the
+  board's width, counts high digits across several houses at once. For a
+  threshold t and a group of h full houses, the group needs h x (digits t and
+  up) cells of t or more. Each line supplies at most its cap there, the most
+  of its cells in the group that can hold t or more at once in a legal
+  filling, counted once however many of the group's houses it crosses; each
+  cell on no line supplies 1 while it can still reach t. Supply below demand
+  stops the branch with a message naming the group, for example "rows 1-5
+  need 30 digits of 4 or more; the lines and free cells can hold at most 29".
+  Supply equal to demand makes every source deliver its most: a free cell
+  loses its digits below t, and a line keeps only the fillings that put its
+  cap there.
+  - *Groups.* Full houses come from the solver's seen-cell queries: a set of
+    as many cells as there are digits, every two of which see each other.
+    Every run of consecutive row houses and of column houses is a group. Box
+    bands and stacks are groups too, built from the box regions, and skipped
+    where a run of rows or columns covers the same cells. On a board with
+    irregular regions each region is a group alone. A house smaller than the
+    digit range never counts, and a board with no full house gives the step
+    nothing to do.
+  - *Caps.* Computed once from each line's geometry and the digit range:
+    one search per line finds, for each t, the maximal sets of its cells that
+    reach t together (with G at the top digit, which never lowers a count),
+    and each group reads its cap off them. A line past the enumeration
+    cutoff gets a cheap bound instead: every cell, or at most 2 when 2t
+    reaches the top digit.
+  - *Skip.* The component hashes every cell's candidates and skips a call
+    whose hash matches the last sweep that changed nothing.
+  - Timing and why: `## Timing` below and `OPTIMIZATION_LOG.md`.
 - **`validate`.** A full line is valid when some cell beats the sum of the two
   largest other cells.
 - A group of fewer than 3 cells is an authoring slip: the component logs a
@@ -89,11 +119,12 @@ range comes from `helpers.digits`.
 |---|---|
 | `GreatestLineComponent.js` | The component: the paste target. |
 | `fixture.mjs` | The rule on a full line, written from the rules text, and a random legal line, for the harnesses. |
-| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), and the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three). |
-| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. |
+| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three), `main.js`'s registrations, and the grouped count: eight columns refuted on rows 1-5, and at equality free cells and a line's cells forced to 4 or more. |
+| `eight-columns.test.mjs` | Eight columns through the solver bundle's logical steps with the tree's code: refuted before any step, and on a board with no houses the grouped count changes nothing. |
+| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. The grouped count: its caps against brute force, and whole boards (generated grids of 3x3, 2x3 and 2x2 boxes, regular and irregular, with column lines as on eight columns or king-move paths; boards with only regions, with no house, and with houses smaller than the digit range; partial states of the shipped board and the four LMD fixtures). |
 | `update-strength.test.mjs` | The never-weaker fuzz against `.golden/GreatestLineComponent.floor.js`, the first version frozen. |
 | `OPTIMIZATION_LOG.md` | Every speed attempt, and the cutoff measurements. |
-| `main.js` | Registers one component per drawn group. |
+| `main.js` | Registers one component per drawn group, then the grouped count. |
 | `line_model.py` | The rule as a CP-SAT model: the rule's one home on the Python side. |
 | `line_model.test.py` | The model against hand-built legal and rule-breaking lines, and a random sweep against the rule stated from the rules text. |
 | `generate.py` | The board generator (above); writes `gen.json`. |
@@ -116,6 +147,7 @@ node examples/greatest-line/greatest-line.test.mjs
 node examples/greatest-line/soundness-harness.mjs
 node examples/greatest-line/update-strength.test.mjs
 node examples/greatest-line/end-to-end.test.mjs
+node examples/greatest-line/eight-columns.test.mjs
 uv run examples/greatest-line/line_model.test.py
 uv run examples/greatest-line/build_link.test.py
 uv run examples/greatest-line/generate.py [--seed N] [--budget S] [--lines K]
