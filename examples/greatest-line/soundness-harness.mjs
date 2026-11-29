@@ -473,6 +473,10 @@ function groupedPool (label, iters, board, m = mod) {
 // the pools' lines of 4 to 6 cells take the long-line path: the cheap cap and
 // no support filtering at equality.
 const longMod = load('GreatestLineComponent.js', [], src => patchSource(src, /^const ENUMERATE_MAX_CELLS = .*$/m, 'const ENUMERATE_MAX_CELLS = [[Infinity, 3]]'))
+// The component with live caps on (#1019), whatever its default: each line's
+// cap in a house group also bounded by its current support.
+const liveMod = load('GreatestLineComponent.js', [], src => patchSource(src, /^const LIVE_CAPS = \w+$/m, 'const LIVE_CAPS = true'))
+const liveLongMod = load('GreatestLineComponent.js', [], src => patchSource(patchSource(src, /^const LIVE_CAPS = \w+$/m, 'const LIVE_CAPS = true'), /^const ENUMERATE_MAX_CELLS = .*$/m, 'const ENUMERATE_MAX_CELLS = [[Infinity, 3]]'))
 // `fires` false marks a pool where the grouped count must prune nothing: a
 // board with no full house gives it no group.
 const GENERATED = [
@@ -491,15 +495,19 @@ const GENERATED = [
   { h: 4, w: 4, lo: 1, kind: 'paths', iters: 60 },
   { h: 3, w: 3, lo: 1, kind: 'paths', long: true, iters: 300 },
   { h: 3, w: 3, lo: 1, kind: 'columns', long: true, iters: 300 },
-  { h: 4, w: 4, lo: 1, kind: 'paths', long: true, iters: 60 }
+  { h: 4, w: 4, lo: 1, kind: 'paths', long: true, iters: 60 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', live: true, iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', live: true, iters: 300 },
+  { h: 2, w: 3, lo: 1, kind: 'paths', irregular: true, live: true, iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', long: true, live: true, iters: 200 }
 ]
-for (const { h, w, lo, kind, irregular = false, layout = 'all', small = false, long = false, fires = true, iters } of GENERATED) {
+for (const { h, w, lo, kind, irregular = false, layout = 'all', small = false, long = false, live = false, fires = true, iters } of GENERATED) {
   const n = h * w
-  const label = `grouped count ${kind}, houses: ${layout}${irregular ? ', irregular regions' : ''}${small ? ', small houses' : ''}${long ? ', long-line path' : ''}, ${h}x${w} boxes, ${lo}-${lo + n - 1}`
+  const label = `grouped count ${kind}, houses: ${layout}${irregular ? ', irregular regions' : ''}${small ? ', small houses' : ''}${long ? ', long-line path' : ''}${live ? ', live caps' : ''}, ${h}x${w} boxes, ${lo}-${lo + n - 1}`
   const res = groupedPool(label, iters, () => {
     const truthGrid = solvedGrid(h, w, lo)
     return { truthGrid, houses: boardHouses(truthGrid, h, w, { irregular, layout, small }), lines: gridLines(truthGrid, n, kind), lo, hi: lo + n - 1, n }
-  }, long ? longMod : mod)
+  }, live && long ? liveLongMod : live ? liveMod : long ? longMod : mod)
   bad += res.failures
   pools++
   if (fires) assert.ok(res.fired > 0, `${label}: never pruned, so the pool proves nothing`)

@@ -34,8 +34,10 @@ const ENUMERATE_MAX_CELLS = [[9, 13], [16, 8], [20, 6], [25, 5], [Infinity, 4]]
 const SCATTER_MAX_HOUSES = 2
 
 // Live caps (#1019): the grouped count reads each line's cap from its current
-// support, not only from geometry. false keeps the geometric caps alone.
-const LIVE_CAPS = true
+// support, not only from geometry. false keeps the geometric caps alone. Off:
+// it solves nothing new on the shipped board or the LMD fixtures and costs
+// time there (OPTIMIZATION_LOG.md).
+const LIVE_CAPS = false
 
 // The most candidate states a line keeps its support for (`lineSupport`). At
 // 1024 the LMD fixtures' hit rate is within half a point of an unbounded map,

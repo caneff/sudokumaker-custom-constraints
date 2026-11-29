@@ -219,7 +219,9 @@ const transpose = c => (c % 9) * 9 + Math.floor(c / 9)
 // With geometric caps alone (LIVE_CAPS off) the band is at equality and the
 // first line's filtered support is empty; live caps (#1019) count that line
 // at 1, so supply falls short first.
-const geometric = load('GreatestLineComponent.js', [], src => patchSource(src, /^const LIVE_CAPS = true$/m, 'const LIVE_CAPS = false'))
+const capsMode = on => load('GreatestLineComponent.js', [], src => patchSource(src, /^const LIVE_CAPS = \w+$/m, `const LIVE_CAPS = ${on}`))
+const geometric = capsMode(false)
+const live = capsMode(true)
 {
   const band = Array.from({ length: 9 }, (_, c) => [c, 9 + c, 18 + c])
   const pinBand = { 9: [1, 2, 3], 18: [1, 2, 3] }
@@ -227,8 +229,8 @@ const geometric = load('GreatestLineComponent.js', [], src => patchSource(src, /
   const stack = band.map(line => line.map(transpose))
   assert.strictEqual(grouped(geometric, band, pinBand, BOXES).stopMessage(), 'boxes in rows 1-3 need 18 digits of 4 or more, and the Greatest Line at R1C1 cannot put its 2 there', 'the top band refutes')
   assert.strictEqual(grouped(geometric, stack, pinStack, BOXES).stopMessage(), 'boxes in columns 1-3 need 18 digits of 4 or more, and the Greatest Line at R1C1 cannot put its 2 there', 'the left stack refutes')
-  assert.strictEqual(grouped(mod, band, pinBand, BOXES).stopMessage(), 'boxes in rows 1-3 need 18 digits of 4 or more; the lines and free cells can hold at most 17', 'live caps: the top band refutes on supply')
-  assert.strictEqual(grouped(mod, stack, pinStack, BOXES).stopMessage(), 'boxes in columns 1-3 need 18 digits of 4 or more; the lines and free cells can hold at most 17', 'live caps: the left stack refutes on supply')
+  assert.strictEqual(grouped(live, band, pinBand, BOXES).stopMessage(), 'boxes in rows 1-3 need 18 digits of 4 or more; the lines and free cells can hold at most 17', 'live caps: the top band refutes on supply')
+  assert.strictEqual(grouped(live, stack, pinStack, BOXES).stopMessage(), 'boxes in columns 1-3 need 18 digits of 4 or more; the lines and free cells can hold at most 17', 'live caps: the left stack refutes on supply')
 }
 // The equality case. The same lines with column 8's moved to rows 6-9: rows
 // 1-4 still need 24 digits of 4 or more, and the 7 lines left there supply 14
@@ -258,7 +260,7 @@ const geometric = load('GreatestLineComponent.js', [], src => patchSource(src, /
 // declared, boxes 1 and 4 need 12 such digits and refute the state.)
 {
   const lines = [...EIGHT.slice(0, 7), [45, 54, 63, 72].map(c => c + 7)]
-  const p = grouped(mod, lines, { 0: [1, 2, 3], 9: [1, 2, 3], 18: [1, 2, 3] }, [...ROWS, ...COLS])
+  const p = grouped(live, lines, { 0: [1, 2, 3], 9: [1, 2, 3], 18: [1, 2, 3] }, [...ROWS, ...COLS])
   assert.strictEqual(p.stopMessage(), null, 'the board stands')
   assert.deepStrictEqual([...p._cand.get(8)].sort((a, b) => a - b), [4, 5, 6, 7, 8, 9], 'live caps: free cell 8 must hold 4 or more')
   const q = grouped(geometric, lines, { 0: [1, 2, 3], 9: [1, 2, 3], 18: [1, 2, 3] }, [...ROWS, ...COLS])

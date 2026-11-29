@@ -99,12 +99,26 @@ range comes from `helpers.digits`.
     (its row and column runs stay). A house smaller than the
     digit range never counts, and a board with no full house gives the step
     nothing to do.
+  - *Scattered groups (#1019).* Every pair of rows, of columns and of
+    regions is a group as well, consecutive or not (`SCATTER_MAX_HOUSES =
+    2`), named for its houses: "rows 1, 9", "the region at R1C1 and the
+    region at R4C1". On Quartet, rows 1 and 9 and pairs of its irregular
+    regions reach equality, and logic alone solves the board.
   - *Caps.* Computed once from each line's geometry and the digit range:
     one search per line finds, for each t, the maximal sets of its cells that
     reach t together (with G at the top digit, which never lowers a count),
     and each group reads its cap off them. A line past the enumeration
     cutoff gets a cheap bound instead: every cell, or at most 2 when 2t
     reaches the top digit.
+  - *Live caps (#1019, off).* With `LIVE_CAPS = true` a line's cap is also
+    at most the number of its cells in the group whose current support still
+    reaches t. The grouped count reads that support through the line's own
+    component, which `main.js` passes it, so both share one cache. Off by
+    default: it solved nothing new on any timed board and cost time there.
+  - *Filtering at equality.* A line keeps only the fillings that put exactly
+    its cap of t or more in the group. Those answers are cached per part in a
+    map keyed on t, the count and the line's candidates, capped and cleared
+    like the line's support cache.
   - *Skip.* The component hashes every cell's candidates and skips a call
     whose hash matches the last sweep that changed nothing.
   - Timing and why: `## Timing` below and `OPTIMIZATION_LOG.md`.
@@ -131,13 +145,14 @@ range comes from `helpers.digits`.
 |---|---|
 | `GreatestLineComponent.js` | The component: the paste target. |
 | `fixture.mjs` | The rule on a full line, written from the rules text, and a random legal line, for the harnesses; the tree's `main.js` and component source (`MAIN`, `COMPONENT`); and `treeFixture`, the eight-columns fixture link with the tree's code and, optionally, other givens, lines or component source, for the bundle tests. |
-| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three), `main.js`'s registrations, and the grouped count: eight columns refuted on rows 1-5 and, transposed, on columns 1-5; a box band and a box stack refuting on a board of boxes alone; and at equality free cells and a line's cells forced to 4 or more; the required digits: a line that must hold a 9 records it once and prunes nothing, bare or not, one whose required digits are not G's records them, and an open line records nothing. |
+| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three), `main.js`'s registrations, and the grouped count: eight columns refuted on rows 1-5 and, transposed, on columns 1-5; a box band and a box stack refuting on a board of boxes alone; and at equality free cells and a line's cells forced to 4 or more; live caps (#1019): the band and stack refuting on supply, and a line held to one high cell forcing a free cell; the required digits: a line that must hold a 9 records it once and prunes nothing, bare or not, one whose required digits are not G's records them, and an open line records nothing. |
+| `scattered-groups.test.mjs` | Quartet through the solver bundle's logical steps with the tree's code: logic solves it to the setter's solution with scattered groups, and leaves all 81 cells open with them off. |
 | `required-digits.test.mjs` | A line's required 9 through the solver bundle's logical steps with the tree's code: one `PointingRequiredDigits` step takes the 9 out of row 3 and box 1 with no trial, where the same board without the record needs by-contradiction trials. |
 | `eight-columns.test.mjs` | Eight columns through the solver bundle's logical steps with the tree's code: the initial grid is rejected with the grouped count's message; and a board with no houses, whose geometric rows a row check would refute, is refuted by nothing and solves as it does without the grouped count. |
-| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29; a recorded required digit the true line lacks counts as a violation, and each kind of line pool must record some. Also exact support and the required digits against brute force on short lines, and `validate`/`update` agreement on filled lines. The grouped count: its caps against brute force, and whole boards (generated grids of 3x3, 2x3 and 2x2 boxes, regular and irregular, with column lines as on eight columns or king-move paths; boards with only regions, with no house, and with houses smaller than the digit range; a 1-16 board; the long-line path, with the enumeration cutoff patched to 3 cells; partial states of the shipped board and the four LMD fixtures). |
+| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29; a recorded required digit the true line lacks counts as a violation, and each kind of line pool must record some. Also exact support and the required digits against brute force on short lines, and `validate`/`update` agreement on filled lines. The grouped count: its caps against brute force, and whole boards (generated grids of 3x3, 2x3 and 2x2 boxes, regular and irregular, with column lines as on eight columns or king-move paths; boards with only regions, with no house, and with houses smaller than the digit range; a 1-16 board; the long-line path, with the enumeration cutoff patched to 3 cells; live caps switched on (#1019); partial states of the shipped board and the four LMD fixtures). |
 | `update-strength.test.mjs` | The never-weaker fuzz against `.golden/GreatestLineComponent.floor.js`, the first version frozen. |
 | `OPTIMIZATION_LOG.md` | Every speed attempt, and the cutoff measurements. |
-| `main.js` | Registers one component per drawn group, then the grouped count. |
+| `main.js` | Registers one component per drawn group, then the grouped count, which also gets the line components. |
 | `line_model.py` | The rule as a CP-SAT model: the rule's one home on the Python side. |
 | `line_model.test.py` | The model against hand-built legal and rule-breaking lines, and a random sweep against the rule stated from the rules text. |
 | `generate.py` | The board generator (above); writes `gen.json`. |
@@ -161,6 +176,7 @@ node examples/greatest-line/soundness-harness.mjs
 node examples/greatest-line/update-strength.test.mjs
 node examples/greatest-line/end-to-end.test.mjs
 node examples/greatest-line/eight-columns.test.mjs
+node examples/greatest-line/scattered-groups.test.mjs
 uv run examples/greatest-line/line_model.test.py
 uv run examples/greatest-line/build_link.test.py
 uv run examples/greatest-line/generate.py [--seed N] [--budget S] [--lines K]
@@ -377,3 +393,64 @@ SHIP, eight columns NO TIME. Quartet and Olive Garden refused on the baseline
 side (all 3 reps hit the 300 s timeout; verbatim in `OPTIMIZATION_LOG.md`).
 Olive Garden and eight columns first ran under the driver's busy-load warning
 and were rerun once on a quiet machine; the rows above are the reruns.
+
+### Live caps and scattered groups (#1019)
+
+Each form timed alone against the committed links (#1014's grouped count,
+with #1017 and #1018), on the shipped board, The Greatest Line, Dorlir's
+Line and eight columns. `just time` could not time either form: live caps
+change `main.js`, and the driver refused every run with
+
+```
+ValueError: greatest-line: no backend file (main.js, main-global.js, frame-rowcol.js, frame-corners.js, house-gac.js, grid-rowcol.js) matches the committed 'Greatest Line' backend; the likeliest cause is an uncommitted greatest-line/PUZZLE_LINK*.txt rebuilt against edited code -- the baseline it used to be no longer exists in this tree
+```
+
+So each candidate link was built with `build_link.py --component --backend
+--board` (live caps: the tree's `main.js`, `SCATTER_MAX_HOUSES = 1`,
+`LIVE_CAPS = true`; scattered groups: `main`'s `main.js`,
+`SCATTER_MAX_HOUSES = 2`, `LIVE_CAPS = false`), both sides stripped with
+`searchable_link.py strip`, and timed with `just time-link <committed>
+<candidate>`, 2026-11-29, 3 reps, non-deterministic solve off, no busy-load
+warning. `just time-link` prints no verdict; the two-row verdicts below are
+the worker's, applied by hand. Quartet and Olive Garden were not run: their
+cold baseline DNFs are on record three times today and the driver refuses on
+them (controller's ruling).
+
+Live caps:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-PUZZLE_LINK.txt (a) vs form1-PUZZLE_LINK.txt (b) cold | 200ms | 300ms | 1.50 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-PUZZLE_LINK.txt (a) vs form1-PUZZLE_LINK.txt (b) after-logical | 0ms | 100ms | ∞ | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-greatest-line.txt (a) vs form1-timing-fixture-greatest-line.txt (b) cold | 100ms | 300ms | 3.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-greatest-line.txt (a) vs form1-timing-fixture-greatest-line.txt (b) after-logical | 0ms | 100ms | ∞ | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-dorlirs-line.txt (a) vs form1-timing-fixture-dorlirs-line.txt (b) cold | 200ms | 200ms | 1.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-dorlirs-line.txt (a) vs form1-timing-fixture-dorlirs-line.txt (b) after-logical | 0ms | 100ms | ∞ | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-eight-columns.txt (a) vs form1-timing-fixture-eight-columns.txt (b) cold | refuted (no time) | refuted (no time) | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-eight-columns.txt (a) vs form1-timing-fixture-eight-columns.txt (b) after-logical | refuted (no time) | refuted (no time) | — | — |
+
+Two-row rule: NO SHIP on the shipped board, The Greatest Line and Dorlir's
+Line (each after-logical row goes from a 0 ms baseline to 100 ms); eight
+columns has no time.
+
+Scattered groups:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-PUZZLE_LINK.txt (a) vs form2-PUZZLE_LINK.txt (b) cold | 100ms | 200ms | 2.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-PUZZLE_LINK.txt (a) vs form2-PUZZLE_LINK.txt (b) after-logical | 0ms | 0ms | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-greatest-line.txt (a) vs form2-timing-fixture-greatest-line.txt (b) cold | 100ms | 100ms | 1.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-greatest-line.txt (a) vs form2-timing-fixture-greatest-line.txt (b) after-logical | 0ms | 0ms | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-dorlirs-line.txt (a) vs form2-timing-fixture-dorlirs-line.txt (b) cold | 100ms | 300ms | 3.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-dorlirs-line.txt (a) vs form2-timing-fixture-dorlirs-line.txt (b) after-logical | 0ms | 0ms | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-eight-columns.txt (a) vs form2-timing-fixture-eight-columns.txt (b) cold | refuted (no time) | refuted (no time) | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | base-timing-fixture-eight-columns.txt (a) vs form2-timing-fixture-eight-columns.txt (b) after-logical | refuted (no time) | refuted (no time) | — | — |
+
+Two-row rule: NO SHIP on the shipped board (2.00 cold), The Greatest Line
+(1.00) and Dorlir's Line (3.00); the after-logical rows read 0 ms on both
+sides and place no constraint. Eight columns has no time. The app reports in
+100 ms steps, so these sub-second rows move by one or two steps. What
+scattered groups add is power, not speed: logic alone solves Quartet
+(`scattered-groups.test.mjs`). An earlier `just time` run of scattered groups
+alone, before #1017 and #1018 were merged, read 1.25, 1.25 and 1.50 cold
+(`OPTIMIZATION_LOG.md`).
