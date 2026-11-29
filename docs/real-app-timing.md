@@ -92,7 +92,11 @@ import it directly. `examples/_shared/time_example.py` resolves the candidate
 offline tests are `app_timing.test.py` and `time_example.test.py`.
 
 The baseline is the link file on disk, and the paste target that built it is
-identified at git HEAD. So **time before you regenerate**: a `PUZZLE_LINK*.txt`
+identified at git HEAD, else at the merge base with `origin/HEAD`. So a
+backend edit (`main.js`, `main-global.js`, a `_shared/` backend) is timed
+whether it is uncommitted or committed on the branch (#1033): the file that
+matches the link at either commit is the baseline, and its working-tree copy
+is swapped into the candidate. **Time before you regenerate**: a `PUZZLE_LINK*.txt`
 rebuilt against edited code is not a baseline — the link the candidate would be
 judged against no longer exists in the tree — and `just time` refuses rather
 than time the change against itself. Commit the regenerated link, or time first

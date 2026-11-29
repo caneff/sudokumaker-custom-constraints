@@ -96,6 +96,39 @@ def _git_commit_all(example_dir):
     )
 
 
+def _point_origin_at_head(repo_dir):
+    """Give a fixture repo the default-branch ref a real clone has:
+    origin/main at the current HEAD, and origin/HEAD naming it. Commits made
+    after this call are the branch's own, past the base revision."""
+    head = subprocess.run(
+        ["git", "rev-parse", "HEAD"],
+        cwd=repo_dir,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    subprocess.run(
+        ["git", "update-ref", "refs/remotes/origin/main", head],
+        cwd=repo_dir,
+        check=True,
+    )
+    subprocess.run(
+        [
+            "git",
+            "symbolic-ref",
+            "refs/remotes/origin/HEAD",
+            "refs/remotes/origin/main",
+        ],
+        cwd=repo_dir,
+        check=True,
+    )
+
+
+def base_doc_of(example_dir):
+    """The working-tree PUZZLE_LINK.txt, decoded: the doc run() reads."""
+    return decode_puzzle((example_dir / "PUZZLE_LINK.txt").read_text().strip())
+
+
 def _make_widget_example(
     example_dir, backend_src, component_src, backend_file="main.js", extra_files=None
 ):
@@ -739,6 +772,66 @@ if __name__ == "__main__":
         # The message names the link, not just the backend files: a builder who
         # has just regenerated one would otherwise go looking at the wrong file.
         assert "PUZZLE_LINK" in message, message
+        assert not calls, "a refused run must not time anything"
+
+    # A branch that commits an edit to main.js, link untouched (#1033): HEAD's
+    # main.js no longer built the link, but the base revision's (the merge
+    # base with origin/HEAD) did. That base file is the baseline, and the
+    # working tree's copy of the same file is swapped into the candidate, so
+    # the run prints both rows and a verdict instead of refusing.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "branch-backend"
+        _make_widget_example(
+            example_dir, "console.log('base')\n", "function update(){return 1}\n"
+        )
+        _point_origin_at_head(example_dir)
+        (example_dir / "main.js").write_text("console.log('branch')\n")
+        _git_commit_all(example_dir)
+        assert (
+            resolve_backend_file(example_dir, base_doc_of(example_dir), "Widget Lines")
+            == example_dir / "main.js"
+        ), "the base revision's main.js built the link"
+        with fake_solve({B: [1000] * R + [800] * R, C: [500] * R + [400] * R}) as calls:
+            rows, ship = run(example_dir)
+        assert [r[1] for r in rows] == ["PASS", "PASS"], rows
+        assert ship == "SHIP"
+        assert calls == interleaved(False) + interleaved(True)
+
+        candidate_link = pathlib.Path(tmp) / "candidate.txt"
+        build_candidate_doc(
+            example_dir,
+            example_dir / "WidgetComponent.js",
+            candidate_link,
+            base_doc_of(example_dir),
+        )
+        got_backend = decode_puzzle(candidate_link.read_text().strip())["puzzle"][
+            "constraints"
+        ][0]["definition"]["backend"]["code"]
+        assert "branch" in got_backend and "base" not in got_backend, got_backend
+
+    # The refusal it was written for stands: a link rebuilt against code that
+    # neither HEAD nor the base revision holds has no baseline anywhere.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "branch-regenerated"
+        _make_widget_example(
+            example_dir, "console.log('base')\n", "function update(){return 1}\n"
+        )
+        _point_origin_at_head(example_dir)
+        (example_dir / "main.js").write_text("console.log('branch')\n")
+        _git_commit_all(example_dir)
+        (example_dir / "main.js").write_text("console.log('working')\n")
+        rebuilt = _widget_doc(
+            minify_js("console.log('working')\n"),
+            minify_js("function update(){return 1}\n"),
+        )
+        (example_dir / "PUZZLE_LINK.txt").write_text(encode_link(rebuilt) + "\n")
+        with fake_solve({B: [1], C: [1]}) as calls:
+            try:
+                run(example_dir)
+            except ValueError as e:
+                assert "no backend file" in str(e), str(e)
+            else:
+                raise AssertionError("a link with no baseline must be refused")
         assert not calls, "a refused run must not time anything"
 
     # ring_clues reaches the driver, and board= names the row's board label

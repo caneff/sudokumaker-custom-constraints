@@ -136,44 +136,69 @@ def _toplevel(start_dir):
     ).resolve()
 
 
+def _git(toplevel, *args):
+    """git's stdout in toplevel, stripped, or None when git refuses (a ref
+    that does not exist, a repo with no remote)."""
+    done = subprocess.run(
+        ["git", "-C", toplevel, *args], capture_output=True, text=True
+    )
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
 @functools.cache
-def _head_tree(toplevel):
-    """A temp checkout of the whole repo at git HEAD, deleted when the process
-    ends. A whole tree, not one file's text: a paste target's `// #include`
-    resolves against a real directory, so HEAD's copy of an included file has
-    to sit at HEAD's copy of its path."""
-    tmp = pathlib.Path(tempfile.mkdtemp(prefix="head-tree-"))
+def _rev_tree(toplevel, sha):
+    """A temp checkout of the whole repo at commit sha, deleted when the
+    process ends. A whole tree, not one file's text: a paste target's
+    `// #include` resolves against a real directory, so that commit's copy of
+    an included file has to sit at that commit's copy of its path. Keyed by
+    sha, never by a ref name, so a ref that moves gets a fresh tree."""
+    tmp = pathlib.Path(tempfile.mkdtemp(prefix="rev-tree-"))
     atexit.register(shutil.rmtree, tmp, ignore_errors=True)
     archive = subprocess.run(
-        ["git", "-C", toplevel, "archive", "HEAD"], stdout=subprocess.PIPE, check=True
+        ["git", "-C", toplevel, "archive", sha], stdout=subprocess.PIPE, check=True
     ).stdout
     with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tar:
         tar.extractall(tmp, filter="data")
     return tmp
 
 
-def head_path(path):
-    """Where path's HEAD copy sits inside the HEAD checkout -- a path, which
-    may not exist, because a file can be in the working tree and not at HEAD.
-    The caller decides what an absent one means; resolve_backend_file reads it
-    as "this cannot have built a committed link".
+def baseline_revisions(toplevel):
+    """The commits a committed link may have been built at, in the order
+    resolve_backend_file tries them: HEAD, then the merge base of HEAD with
+    the default branch (origin/HEAD) when that is a different commit. The
+    merge base is what lets a branch that commits a backend edit be timed
+    (#1033): its link still carries the base's backend, which HEAD no longer
+    holds. A repo with no origin/HEAD has only HEAD."""
+    head = _git(toplevel, "rev-parse", "HEAD")
+    base = _git(toplevel, "merge-base", "HEAD", "origin/HEAD")
+    return [head] + ([base] if base and base != head else [])
+
+
+def rev_path(path, sha):
+    """Where path's copy at commit sha sits inside that commit's checkout --
+    a path, which may not exist, because a file can be in the working tree
+    and not at that commit. The caller decides what an absent one means;
+    resolve_backend_file reads it as "this cannot have built a committed
+    link at that commit".
 
     Immune to the working-tree edit it is trying to detect, and immune all the
     way down: minify_file resolves this file's includes inside the same
     checkout, so an edited include cannot leak in either."""
     path = path.resolve()
     toplevel = _toplevel(path.parent)
-    return _head_tree(str(toplevel)) / path.relative_to(toplevel)
+    return _rev_tree(str(toplevel), sha) / path.relative_to(toplevel)
 
 
 def resolve_backend_file(example_dir, base_doc, constraint_name):
     """Which of BACKEND_FILES, or SHARED_BACKEND_FILES in the sibling
     `_shared/` directory, the committed PUZZLE_LINK.txt's constraint_name
     backend was built from, as a working-tree path -- the file
-    build_candidate_doc must re-minify to time a backend-only change. None
-    when the constraint has no code backend, or none of those files exist.
-    Raises when a file exists but none of them matches -- a silent guess
-    would time the wrong backend variant."""
+    build_candidate_doc re-minifies from the working tree to time a backend
+    change. Each file is read at HEAD, then at the merge base with the
+    default branch (baseline_revisions); the first commit any file matches
+    at decides. None when the constraint has no code backend, or none of
+    those files exist. Raises when a file exists but none of them matches at
+    either commit -- a silent guess would time the wrong backend variant."""
     committed_backend = registered_backend(base_doc, constraint_name)
     if committed_backend is None:
         return None
@@ -187,44 +212,47 @@ def resolve_backend_file(example_dir, base_doc, constraint_name):
     ]
     if not candidates:
         return None
+    revisions = baseline_revisions(str(_toplevel(example_dir.resolve())))
+    for sha in revisions:
+        at_rev = [(f, rev_path(f, sha)) for f in candidates]
+        matches = [
+            f for f, r in at_rev if r.is_file() and minify_file(r) == committed_backend
+        ]
+        if len(matches) > 1:
+            raise ValueError(
+                f"{example_dir.name}: more than one backend file matches the "
+                f"committed {constraint_name!r} backend "
+                f"({', '.join(f.name for f in matches)})"
+            )
+        if matches:
+            return matches[0]
     # A candidate that exists only in the working tree cannot have built a
     # committed link, so it is not a match -- but it is worth naming when
     # nothing matches, because "I added this file" is the likely reason.
-    at_head = [(f, head_path(f)) for f in candidates]
-    uncommitted = [f for f, h in at_head if not h.is_file()]
-    matches = [
-        f for f, h in at_head if h.is_file() and minify_file(h) == committed_backend
-    ]
-    if not matches:
-        # The usual cause is not a missing backend file at all: it is a
-        # PUZZLE_LINK.txt that has been rebuilt against edited code and not
-        # committed. Its backend is then the new one while every candidate here
-        # is read at HEAD, so nothing matches -- and there is no baseline left
-        # to time against, because the link that was the baseline is gone. Say
-        # that first; a builder who has just regenerated a link would otherwise
-        # go looking at the wrong files.
-        note = (
-            f"; the likeliest cause is an uncommitted {example_dir.name}"
-            f"/PUZZLE_LINK*.txt rebuilt against edited code -- the baseline it "
-            f"used to be no longer exists in this tree"
+    uncommitted = [f for f in candidates if not rev_path(f, revisions[0]).is_file()]
+    # The usual cause is not a missing backend file at all: it is a
+    # PUZZLE_LINK.txt that has been rebuilt against edited code and not
+    # committed. Its backend is then the new one while every candidate here
+    # is read at HEAD or the base revision, so nothing matches -- and there
+    # is no baseline left to time against, because the link that was the
+    # baseline is gone. Say that first; a builder who has just regenerated a
+    # link would otherwise go looking at the wrong files.
+    where = "HEAD" if len(revisions) == 1 else "HEAD or the merge base with origin/HEAD"
+    note = (
+        f" at {where}; the likeliest cause is an uncommitted {example_dir.name}"
+        f"/PUZZLE_LINK*.txt rebuilt against edited code -- the baseline it "
+        f"used to be no longer exists in this tree"
+    )
+    if uncommitted:
+        note += (
+            f", or that {', '.join(f.name for f in uncommitted)} is in the "
+            f"working tree but not at HEAD"
         )
-        if uncommitted:
-            note += (
-                f", or that {', '.join(f.name for f in uncommitted)} is in the "
-                f"working tree but not at HEAD"
-            )
-        raise ValueError(
-            f"{example_dir.name}: no backend file "
-            f"({', '.join(BACKEND_FILES + SHARED_BACKEND_FILES)}) matches the "
-            f"committed {constraint_name!r} backend{note}"
-        )
-    if len(matches) > 1:
-        raise ValueError(
-            f"{example_dir.name}: more than one backend file matches the "
-            f"committed {constraint_name!r} backend "
-            f"({', '.join(f.name for f in matches)})"
-        )
-    return matches[0]
+    raise ValueError(
+        f"{example_dir.name}: no backend file "
+        f"({', '.join(BACKEND_FILES + SHARED_BACKEND_FILES)}) matches the "
+        f"committed {constraint_name!r} backend{note}"
+    )
 
 
 def build_candidate_doc(example_dir, component_file, out_path, base_doc, board=None):
@@ -301,11 +329,13 @@ def run(example_dir, ring_clues=False, board=None, component=None):
     # links carrying the same new code, a ratio near 1, and a paste-ready
     # verdict for a change nobody measured.
     #
-    # The backend file is still identified at HEAD (resolve_backend_file), so
-    # an edit to a paste target or to something it includes cannot hide the
-    # file it is an edit to. When the link has itself been regenerated, those
-    # two disagree and the run refuses: the baseline that link used to be no
-    # longer exists in this tree, so there is nothing to time against.
+    # The backend file is still identified at a commit -- HEAD, else the
+    # merge base with the default branch (resolve_backend_file) -- so an edit
+    # to a paste target or to something it includes, committed on this branch
+    # or not, cannot hide the file it is an edit to. When the link has itself
+    # been regenerated, it matches neither commit and the run refuses: the
+    # baseline that link used to be no longer exists in this tree, so there
+    # is nothing to time against.
     base_doc = decode_puzzle(baseline_link.read_text().strip())
     # A houses-only example registers no component of its own, so there is no
     # working-tree edit to swap in: its rows are the baseline alone, of the
