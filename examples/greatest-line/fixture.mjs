@@ -5,8 +5,10 @@ import { decodeLinkFile } from '../_shared/bundle-solve-lib.mjs'
 
 const HERE = import.meta.dirname
 
-// The tree's main.js, the backend treeFixture puts in a document by default.
+// The tree's main.js and component source, which treeFixture puts in a
+// document by default.
 export const MAIN = readFileSync(join(HERE, 'main.js'), 'utf8')
+export const COMPONENT = readFileSync(join(HERE, 'GreatestLineComponent.js'), 'utf8')
 // The wire type of the regions constraint (docs/gotchas.md #9).
 const REGIONS = 1
 
@@ -21,7 +23,7 @@ export function treeFixture ({ backend = MAIN, houses = true, lines = null, give
   mine.definition.backend.code = backend
   const [segment] = mine.definition.components
   assert.strictEqual(segment.name, 'GreatestLineComponent')
-  segment.code = component ?? readFileSync(join(HERE, 'GreatestLineComponent.js'), 'utf8')
+  segment.code = component ?? COMPONENT
   if (!houses) {
     doc.puzzle.type = 'custom'
     doc.puzzle.constraints = doc.puzzle.constraints.filter(c => c.type !== REGIONS)

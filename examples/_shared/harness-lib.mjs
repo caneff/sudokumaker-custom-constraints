@@ -337,10 +337,9 @@ export function makePuzzleApi (getSet, { houses = [] } = {}) {
     removeCandidateFromCells: (d, cs) => remove(1 << d, cs),
     filterCandidatesInCell: (s, c) => filter(maskOf(s, 'filterCandidatesInCell'), [c]),
     filterCandidatesInCells: (s, cs) => filter(maskOf(s, 'filterCandidatesInCells'), cs),
-    // The app's shape: the replacements as a list, the component itself
-    // when none is given; which component is replaced is the solver's
-    // choice, never this argument.
-    replaceComponent: (component, replacement) => ({ type: 'ReplaceComponent', with: [replacement ?? component].flat() }),
+    // The app's shape: the replacements as a list; which component is
+    // replaced is the solver's choice, never the first argument.
+    replaceComponent: (component, replacement) => ({ type: 'ReplaceComponent', with: [replacement].flat() }),
     // Apply one removal or filter Change; false when it emptied a cell, the
     // app's `failed` result. Any other type throws: only the builders above
     // make a Change here, and the app silently skips a type outside its enum,

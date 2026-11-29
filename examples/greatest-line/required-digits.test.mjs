@@ -6,13 +6,10 @@
 // Run: node examples/greatest-line/required-digits.test.mjs
 
 import assert from 'assert'
-import { join } from 'path'
-import { readFileSync } from 'fs'
 import { logicalSolveDocument } from '../_shared/bundle-solve-lib.mjs'
 import { patchSource } from '../_shared/harness-lib.mjs'
-import { treeFixture } from './fixture.mjs'
+import { COMPONENT, treeFixture } from './fixture.mjs'
 
-const HERE = import.meta.dirname
 const cell = (r, c) => (r - 1) * 9 + (c - 1)
 
 // The line r3c1, r3c2, r4c1. r4c1 is given 1 and shares column 1 with r3c1;
@@ -40,8 +37,7 @@ const POINTED = [cell(3, 4), cell(3, 5), cell(3, 6), cell(1, 1), cell(1, 2), cel
 const NINE = 1 << 9
 
 // The same component with the record cut out: `recordRequired` yields nothing.
-const SOURCE = readFileSync(join(HERE, 'GreatestLineComponent.js'), 'utf8')
-const UNRECORDED = patchSource(SOURCE, 'function * recordRequired (instance, puzzle, required) {\n', 'function * recordRequired (instance, puzzle, required) {\n  return\n')
+const UNRECORDED = patchSource(COMPONENT, 'function * recordRequired (instance, puzzle, required) {\n', 'function * recordRequired (instance, puzzle, required) {\n  return\n')
 
 const run = component => logicalSolveDocument(treeFixture({ lines: [LINE], givens: GIVENS, component }), { trace: true })
 const recorded = await run(null)

@@ -131,7 +131,7 @@ function enumerateSupport (cand, sees, lo, need = null) {
       const memo = new Map()
       const counts = (i, x) => (need !== null && ((need.pos >> i) & 1) === 1 && x >= need.t ? 1 : 0)
       const descend = (k, top, cnt) => {
-        if (k === others.length) return need === null || cnt === need.count ? 0 : null
+        if (k === others.length) return (need === null || cnt === need.count) ? 0 : null
         const key = stateKey(sees, others, placed, k, top) + ':' + cnt
         const known = memo.get(key)
         if (known !== undefined) return known
@@ -634,8 +634,8 @@ function * update (instance, puzzle) {
 // so a backtrack drops them, and the copy keeps the line from recording a
 // digit twice. A digit already placed on the line adds nothing and is left
 // out. The replacement is terminal, so it comes last. Its digits are distinct,
-// so the component asks one cell each, never a repeat (`markDigitsAsRequired
-// ForCells` with repeat count 0: at least once). Sound: the true filling is
+// so the component asks one cell each, never a repeat
+// (`markDigitsAsRequiredForCells` with repeat count 0: at least once). Sound: the true filling is
 // legal, so it holds every digit all legal fillings hold.
 function * recordRequired (instance, puzzle, required) {
   let placed = 0

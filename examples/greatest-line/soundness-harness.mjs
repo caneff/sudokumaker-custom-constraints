@@ -13,8 +13,9 @@
 // records as required (#1017) are those every legal filling holds.
 //
 // fuzzSoundness counts a recorded required digit the true line lacks as a
-// violation, like a lost candidate. Each line pool must record some, the bare
-// and crossing pools included: their cells do not all see each other.
+// violation, like a lost candidate. Each kind of line pool must record some in
+// one of its pools at or under the cutoff, the bare and crossing kinds
+// included: their cells do not all see each other.
 
 import assert from 'assert'
 import { construct, installGlobals, makeIo, makeRng, makeSeeder, makePuzzle, fixpoint, fuzzSoundness, finishHarness, patchSource, shuffle } from '../_shared/harness-lib.mjs'

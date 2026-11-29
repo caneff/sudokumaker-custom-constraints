@@ -139,6 +139,16 @@ function required (cand, houses) {
   const open = required({ 0: [6, 7, 9], 1: [6, 7, 9], 2: [1, 2] }, [[0, 1]])
   assert.deepStrictEqual(open.p.requiredRecords(), [{ values: [9], cells: [0, 1, 2] }], 'only the 9 when cell 2 is open')
 }
+// The required digits need not be G's. In one house, cells 1 and 2 hold 1 or
+// 2 and cell 0 holds 8 or 9: cell 0 is G either way, and the line must hold a
+// 1 and a 2, neither placed yet.
+{
+  const truth = { 0: 9, 1: 1, 2: 2 }
+  const cand = { 0: [8, 9], 1: [1, 2], 2: [1, 2] }
+  const p = makePuzzle(truth, c => cand[c], { houses: [[0, 1, 2]] })
+  fixpointAll([{ mod, inst: construct(mod, 'greatest-line', [0, 1, 2]) }], p)
+  assert.deepStrictEqual(p.requiredRecords(), [{ values: [1, 2], cells: [0, 1, 2] }], 'the line must hold a 1 and a 2')
+}
 // Every cell open: no digit is in every filling, so nothing is recorded.
 {
   const all = [1, 2, 3, 4, 5, 6, 7, 8, 9]

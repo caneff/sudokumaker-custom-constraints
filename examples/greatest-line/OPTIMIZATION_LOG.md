@@ -300,9 +300,15 @@ two-row rule: NO SHIP
 ```
 
 Quartet and Olive Garden: the driver refused, the baseline side first.
+Quartet (`--board timing-fixture-quartet.txt`):
 
 ```
 RuntimeError: app-solve.mjs: /tmp/tmpoyc3apyt/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+Olive Garden (`--board timing-fixture-olive-garden.txt`, the quiet rerun):
+
+```
 RuntimeError: app-solve.mjs: /tmp/tmpltrtfd8o/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
 ```
 
@@ -320,6 +326,7 @@ rows above are the reruns. Every other row ran with no warning.
 
 Verdicts by the two-row rule: the shipped board and The Greatest Line SHIP;
 Dorlir's Line NO SHIP (1.00× on both rows: no gain, no loss); Quartet, Olive
-Garden and eight columns have no ratio. In the app's logical solver the
-record replaces by-contradiction trials with one pointing step
-(`required-digits.test.mjs`).
+Garden and eight columns have no ratio. On the board
+`required-digits.test.mjs` builds, the app's logical solver replaces four
+by-contradiction trials with one pointing step; the fixtures were not traced
+step by step.
