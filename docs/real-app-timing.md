@@ -141,6 +141,29 @@ reported nonsense (500 ms for a 19 s search).
 A rep with verdict `?` means the verdict never appeared: it reports `null`
 for all three times and is excluded from the medians.
 
+**A refuted board (verdict `impossible`).** A board with no solution ends in one
+of two readouts, neither with a "took": `This puzzle is broken: <the
+component's puzzle.stop message>` (a component refuted it in `initialize`,
+tens of ms after the click) and `Puzzle is impossible` (the first search branch
+refuted it). The driver reads both as verdict `impossible`, prints
+`refuted, no time  [impossible]` for the rep, and counts it in `repsRefuted`,
+not `repsTimedOut`. ADR 0001 makes the app's readout the only clock, so there
+is no time to record: a row cell for a refuted link reads `refuted (no time)`,
+never a wall-clock figure, and its ratio cell is `—`.
+Within one run, the two-row rule reads a refuted side by what the other side did.
+Both refuted is `NO TIME` (no constraint, the other row decides). One side
+refuted and the other timed is `FAIL` (infinite ratio, `NO SHIP`): a board the
+baseline solved has a solution, so a candidate that refutes it dropped that
+solution, and a baseline that refuted what the candidate now solves changed the
+board's answer. A link whose every rep refuted is a refuted link; reps that
+disagree (some refuted, some timed or timed out) end the run with a
+`reps disagree` error naming the counts. A baseline that times out on every
+rep still ends `just time` before the candidate's rows print (the DNF refusal).
+A DNF → refuted pair therefore arises across recorded rows, not inside one run:
+an earlier row recorded the board as a DNF, and a later row records it as
+refuted. Read that pair as a **pass on that row**: a refutation the app reaches
+is a finished solve, where a DNF is not.
+
 Before each run the driver turns **off** "Non-deterministic solve" (Solver
 settings → Solutions finder → Advanced settings). With it on, the same board
 swings 10×–20× run to run and the numbers are noise; off, the solver walks a

@@ -7,6 +7,11 @@ import os from 'node:os'
 // The app prints "✨ Solved took 3.7s" for the first solution, then "This is
 // a unique solution. took 0.4s" once the uniqueness search finishes.
 // "Found 10,000 solutions" is the app's cap: many solutions, search ended.
+// "This puzzle is broken: <message>" (a component refuted the board in
+// initialize) and "Puzzle is impossible" (the first search branch refuted it)
+// are the app's two readouts for a board with no solution. Neither prints a
+// "took", so the rep has a verdict and no time (ADR 0001: the app's readout is
+// the only clock).
 // "Stopped solving/counting (time limit ...)" is the app's own timeout: no
 // verdict, though a "took" the app printed before stopping still names the
 // first-solve time.
@@ -111,6 +116,11 @@ export function loadSummary (rows, loadLog, cpus) {
 // timeout first, since a stopped search can still have printed "unique".
 const VERDICTS = [
   ['timeout', /stopped (solving|counting)/i],
+  // before unique/not-unique: a refutation's message is the component's own
+  // text and may quote "no solution" or "unique solution", which would else
+  // read as a verdict with no time, a DNF again. A real unique or not-unique
+  // readout never says "puzzle is broken" or "puzzle is impossible".
+  ['impossible', /puzzle is broken|puzzle is impossible/i],
   ['unique', /unique solution/i],
   ['not-unique', /multiple solutions|not unique|no solution|found [\d,]+ solutions/i]
 ]
@@ -158,6 +168,7 @@ export function repLine (r) {
       ? `  first ${r.first}ms, no verdict  [timeout]`
       : '  no first solve, no verdict  [timeout]') + loadSuffix(r)
   }
+  if (r.verdict === 'impossible') return `  refuted, no time  [impossible]${loadSuffix(r)}`
   return `  first ${fmtMs(r.first)}  unique ${fmtMs(r.unique)}  sum ${fmtMs(r.sum)}  [${r.verdict}]${loadSuffix(r)}`
 }
 
@@ -169,24 +180,27 @@ export function repLine (r) {
 export function medianLine (rows) {
   const verdicts = rows.filter(r => r.verdict === 'unique' || r.verdict === 'not-unique')
   const n = verdicts.length
+  const refuted = rows.filter(r => r.verdict === 'impossible').length
   const first = median(verdicts.map(r => r.first))
   const unique = median(verdicts.map(r => r.unique))
   const sum = median(verdicts.map(r => r.sum))
-  return `  MEDIAN first ${fmtMs(first)}  unique ${fmtMs(unique)}  sum ${fmtMs(sum)}  over ${n}/${rows.length} reps`
+  return `  MEDIAN first ${fmtMs(first)}  unique ${fmtMs(unique)}  sum ${fmtMs(sum)}  over ${n}/${rows.length} reps${refuted ? `, ${refuted} refuted` : ''}`
 }
 
 // The JSON line's aggregate for time_example.py: the median sum over reps
 // with a verdict (medianLine's number, unlabeled), plus how many reps ran and
 // how many hit the driver's fixed 300s per-rep wait -- a rep whose sum is
 // null, whether the app printed its own "stopped solving" ([timeout]) or
-// never showed a recognized verdict at all (?). Counting by null sum, not by
-// verdict, keeps this in lockstep with median: every rep behind a null
-// median is one of these, so repsTimedOut always equals repsRun there.
+// never showed a recognized verdict at all (?). A refuted rep ([impossible])
+// also has a null sum but a verdict: it is counted in repsRefuted instead, so
+// a null median is repsTimedOut + repsRefuted = repsRun.
 export function solveSummary (rows) {
   return {
     median: median(rows.map(r => r.sum)),
     repsRun: rows.length,
-    repsTimedOut: rows.filter(r => r.sum === null).length
+    // a refuted rep has a verdict and no time: it is not a timeout
+    repsTimedOut: rows.filter(r => r.sum === null && r.verdict !== 'impossible').length,
+    repsRefuted: rows.filter(r => r.verdict === 'impossible').length
   }
 }
 
