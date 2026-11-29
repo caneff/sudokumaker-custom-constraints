@@ -12,13 +12,14 @@ export const COMPONENT = readFileSync(join(HERE, 'GreatestLineComponent.js'), 'u
 // The wire type of the regions constraint (docs/gotchas.md #9).
 const REGIONS = 1
 
-// The eight-columns fixture link with the tree's code, so a test reads the
-// tree, not the code the link embeds: `backend` is its main code; `houses`
+// A fixture link with the tree's code, so a test reads the tree, not the code
+// the link embeds: `link` names the fixture file (eight columns by default);
+// `backend` is its main code; `houses`
 // false makes it a "custom" board without its regions constraint; `lines`
 // replaces its drawn groups; `givens`, a map of cell id to digit, replaces
 // its givens; `component` replaces the component's source.
-export function treeFixture ({ backend = MAIN, houses = true, lines = null, givens = null, component = null } = {}) {
-  const doc = decodeLinkFile(join(HERE, 'timing-fixture-eight-columns.txt'))
+export function treeFixture ({ link = 'timing-fixture-eight-columns.txt', backend = MAIN, houses = true, lines = null, givens = null, component = null } = {}) {
+  const doc = decodeLinkFile(join(HERE, link))
   const mine = doc.puzzle.constraints.find(c => c.definition?.name === 'Greatest Line')
   mine.definition.backend.code = backend
   const [segment] = mine.definition.components
