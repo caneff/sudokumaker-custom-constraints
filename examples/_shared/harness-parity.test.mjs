@@ -13,6 +13,9 @@
 //     shape (a cells list), so there is no like-for-like object to compare.
 //   - makePuzzleApi's getCellsCanHaveRepeats: the real answer comes from the
 //     board's regions, the mock's from the houses a test declares.
+// makePuzzleApi's getCellsSeenByCell and getCellsSeeEachOther are compared on
+// one board whose houses are declared to the mock and registered as real
+// HouseComponents in the SolverState.
 //   - makePuzzle's stop() and getCellsOrthogonallyAdjacentToCell: the stop's
 //     Change carries the mock's own message, and adjacency needs the geometry.
 // Run: node examples/_shared/harness-parity.test.mjs
@@ -22,7 +25,7 @@ import { loadBundle } from './bundle-load.mjs'
 import { DigitSet, installGlobals, makePuzzleApi } from './harness-lib.mjs'
 
 const { exposed: bundle } = loadBundle({
-  expose: ['createHelpers', 'SudokuDigitSet', 'setPuzzleSpec', 'SolverState', 'SolverPuzzleView']
+  expose: ['createHelpers', 'SudokuDigitSet', 'setPuzzleSpec', 'SolverState', 'SolverPuzzleView', 'HouseComponent']
 })
 const Real = bundle.SudokuDigitSet
 const spec = { size: { width: 9, height: 9 }, minDigit: 1, maxDigit: 9, type: 'sudoku' }
@@ -163,6 +166,33 @@ for (const [label, op] of Object.entries(ops)) {
     for (const [label, read] of Object.entries(reads)) {
       assert.deepStrictEqual(read(mock), read(view), `puzzle API ${label}, state ${i}`)
     }
+  }
+}
+
+// The seen-cell queries, over the same houses on both sides: rows 0 and 1, one
+// column and one box of a 9x9 board. Cell 0 sits in three of them, cell 40 in
+// none, so the answers range from many cells to none.
+{
+  const pspec = { ...spec }
+  bundle.setPuzzleSpec(pspec)
+  const houses = [
+    Array.from({ length: 9 }, (_, i) => i),
+    Array.from({ length: 9 }, (_, i) => 9 + i),
+    Array.from({ length: 9 }, (_, i) => 9 * i),
+    [0, 1, 2, 9, 10, 11, 18, 19, 20]
+  ]
+  const state = bundle.SolverState.create()
+  houses.forEach((h, i) => state.addConstraintComponent(new bundle.HouseComponent(`house ${i}`, h)))
+  const view = new bundle.SolverPuzzleView({}, pspec, state, bundle.createHelpers(pspec))
+  const mock = makePuzzleApi(() => new Set([1, 2, 3, 4, 5, 6, 7, 8, 9]), { houses })
+  const sorted = set => [...set].sort((a, b) => a - b)
+  for (const c of [0, 1, 10, 18, 27, 40]) {
+    const real = view.getCellsSeenByCell(c)
+    assert.ok(real instanceof Set && mock.getCellsSeenByCell(c) instanceof Set, `getCellsSeenByCell(${c}) is a Set`)
+    assert.deepStrictEqual(sorted(mock.getCellsSeenByCell(c)), sorted(real), `getCellsSeenByCell(${c})`)
+  }
+  for (const cells of [[0, 1, 2], [0, 10, 20], [0, 9, 18, 27], [0, 1, 9], [1, 10], [0, 40], [3, 12], houses[0], houses[3]]) {
+    assert.strictEqual(mock.getCellsSeeEachOther(cells), view.getCellsSeeEachOther(cells), `getCellsSeeEachOther(${cells})`)
   }
 }
 

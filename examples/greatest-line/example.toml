@@ -1,0 +1,4 @@
+timed_component = "GreatestLineComponent"
+constraint_name = "Greatest Line"
+lanes = "single"
+rules_prefix = "ringless"

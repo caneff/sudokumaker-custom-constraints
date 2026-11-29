@@ -10,7 +10,7 @@ import assert from 'assert'
 import { spawnSync } from 'child_process'
 import { mkdtempSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
-import { buildStartMessage, solveDocument, decodeLinkFile } from './bundle-solve-lib.mjs'
+import { buildStartMessage, solveDocument, decodeLinkFile, logicalSolveDocument } from './bundle-solve-lib.mjs'
 
 // buildStartMessage: spec, grid, constraints, strategy
 {
@@ -286,6 +286,75 @@ function* update (instance, puzzle) {
   await assert.rejects(() => solveDocument(doc), /deliberate test failure/)
 }
 console.log('bundle-solve-lib: solveDocument throwing-component ok')
+
+// logicalSolveDocument: the app's logical solver (repeated single steps, the
+// AutoStep button's loop) on a "sudoku" document. It finishes a board logic
+// can finish, stops without guessing on one it cannot, refuses a board
+// whose givens already break a rule, and throws when a step breaks the board.
+{
+  const SOLVED = '197523468526948713438716952319854627652397184784162539941235876275689341863471295'
+  const sudokuDoc = blanks => ({
+    puzzle: {
+      type: 'sudoku',
+      width: 9,
+      height: 9,
+      cells: [...SOLVED].map((d, i) => (blanks.includes(i) ? {} : { value: Number(d), given: true })),
+      constraints: [{ type: 0 }]
+    }
+  })
+  // Row 4 and column 6 emptied: singles fill them.
+  const lines = [...Array(9).keys()].flatMap(k => [36 + k, k * 9 + 6])
+  const easy = await logicalSolveDocument(sudokuDoc(lines))
+  assert.deepStrictEqual(easy, { grid: SOLVED, solved: true })
+
+  // A deadly pattern (r1c6, r1c9, r2c6, r2c9 hold 3 8 / 8 3): two solutions,
+  // so logic must stop with those four cells open.
+  const deadly = await logicalSolveDocument(sudokuDoc([5, 8, 14, 17]))
+  assert.strictEqual(deadly.solved, false)
+  assert.strictEqual(deadly.grid, [...SOLVED].map((d, i) => ([5, 8, 14, 17].includes(i) ? '.' : d)).join(''))
+
+  const broken = sudokuDoc([])
+  broken.puzzle.cells[1] = { value: 1, given: true }
+  await assert.rejects(() => logicalSolveDocument(broken), /rejected the initial grid/)
+
+  // A board that starts valid and breaks only once a step has run: a custom
+  // component stops the board as soon as cell 0 is solved. The starting grid
+  // passes (cell 0 is open), the step that fills cell 0 wakes the component,
+  // and the solve must throw rather than report the broken grid as an answer.
+  const trapped = sudokuDoc([0, 1])
+  trapped.puzzle.constraints.push({
+    type: 1000,
+    input: {},
+    style: {},
+    definition: {
+      name: 'Trap',
+      input: [],
+      backend: { type: 'code', code: "puzzle.addConstraintComponent(new TrapComponent('trap', [0]))" },
+      components: [{ name: 'TrapComponent', code: "function * update (instance, puzzle) {\n  if (puzzle.hasValue(0)) yield puzzle.stop('the trap closed')\n}" }]
+    }
+  })
+  await assert.rejects(() => logicalSolveDocument(trapped), /a logic step broke the board: the trap closed/)
+}
+console.log('bundle-solve-lib: logicalSolveDocument ok')
+
+// bundle-logic.mjs: one result line per document line, in order, and a
+// rejected board answers with its error instead of ending the batch.
+{
+  const cells = Array.from({ length: 81 }, () => ({}))
+  const open = { puzzle: { type: 'sudoku', width: 9, height: 9, cells, constraints: [{ type: 0 }] } }
+  const clash = structuredClone(open)
+  clash.puzzle.cells[0] = clash.puzzle.cells[1] = { value: 5, given: true }
+  const run = spawnSync(process.execPath, [new URL('./bundle-logic.mjs', import.meta.url).pathname], {
+    input: [open, clash].map(d => JSON.stringify(d)).join('\n') + '\n',
+    encoding: 'utf8'
+  })
+  assert.strictEqual(run.status, 0, run.stderr)
+  const [first, second, ...rest] = run.stdout.trim().split('\n').map(l => JSON.parse(l))
+  assert.deepStrictEqual(first, { grid: '.'.repeat(81), solved: false })
+  assert.match(second.error, /rejected the initial grid/)
+  assert.deepStrictEqual(rest, [])
+}
+console.log('bundle-logic: batch ok')
 
 // bundle-solve.mjs: the CLI module loads: its imports resolve, and
 // loading it does not run the CLI (there is no argv here to run it on).

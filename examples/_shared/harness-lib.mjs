@@ -307,6 +307,16 @@ export function makePuzzleApi (getSet, { houses = [] } = {}) {
     getCandidatesBitMask: c => { let m = 0; for (const d of getSet(c)) m |= 1 << d; return m },
     getCellsAreFilled: cs => cs.every(c => getSet(c).size === 1),
     getCellsCanHaveRepeats: cs => !houseSets.some(h => cs.every(c => h.has(c))),
+    // The cells that must differ from `c`: every cell sharing a declared house
+    // with it, as a fresh Set without `c` (the app's own union of exclusion
+    // groups, bundle.claude.js:9309).
+    getCellsSeenByCell: c => {
+      const out = new Set()
+      for (const h of houseSets) if (h.has(c)) for (const x of h) if (x !== c) out.add(x)
+      return out
+    },
+    // Whether every two cells of the list share a declared house.
+    getCellsSeeEachOther: cs => cs.every((a, i) => cs.every((b, j) => j <= i || houseSets.some(h => h.has(a) && h.has(b)))),
     removeCandidateFromCell: (d, c) => remove(1 << d, [c]),
     removeCandidatesFromCell: (s, c) => remove(maskOf(s, 'removeCandidatesFromCell'), [c]),
     removeCandidatesFromCells: (s, cs) => remove(maskOf(s, 'removeCandidatesFromCells'), cs),

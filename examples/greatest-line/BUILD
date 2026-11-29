@@ -1,0 +1,12 @@
+unit(
+    suites=[
+        "build_link.test.py",
+        "build_fixtures.test.py",
+        "convert_sudokupad.test.py",
+        "line_model.test.py",
+        "end-to-end.test.mjs",
+        "greatest-line.test.mjs",
+        "update-strength.test.mjs",
+        "soundness-harness.mjs",
+    ],
+)
