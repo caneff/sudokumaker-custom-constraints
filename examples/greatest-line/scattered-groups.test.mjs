@@ -10,24 +10,19 @@
 import assert from 'assert'
 import { join } from 'path'
 import { readFileSync } from 'fs'
-import { decodeLinkFile, logicalSolveDocument } from '../_shared/bundle-solve-lib.mjs'
+import { logicalSolveDocument } from '../_shared/bundle-solve-lib.mjs'
+import { COMPONENT, treeFixture } from './fixture.mjs'
 
 const HERE = import.meta.dirname
-const COMPONENT = readFileSync(join(HERE, 'GreatestLineComponent.js'), 'utf8')
 const SCATTER = /^const SCATTER_MAX_HOUSES = \d+$/m
 assert.match(COMPONENT, SCATTER, 'the component sets SCATTER_MAX_HOUSES on its own line')
 
-// The Quartet fixture with the tree's code, scattered groups capped at
-// `scatter` houses (1 turns them off).
-function quartet (scatter) {
-  const doc = decodeLinkFile(join(HERE, 'timing-fixture-quartet.txt'))
-  const mine = doc.puzzle.constraints.find(c => c.definition?.name === 'Greatest Line')
-  mine.definition.backend.code = readFileSync(join(HERE, 'main.js'), 'utf8')
-  const [component] = mine.definition.components
-  assert.strictEqual(component.name, 'GreatestLineComponent')
-  component.code = scatter === undefined ? COMPONENT : COMPONENT.replace(SCATTER, `const SCATTER_MAX_HOUSES = ${scatter}`)
-  return doc
-}
+// The Quartet fixture with the tree's code; `scatter`, when given, caps
+// scattered groups at that many houses (1 turns them off).
+const quartet = scatter => treeFixture({
+  link: 'timing-fixture-quartet.txt',
+  component: scatter === undefined ? COMPONENT : COMPONENT.replace(SCATTER, `const SCATTER_MAX_HOUSES = ${scatter}`)
+})
 
 const saved = JSON.parse(readFileSync(join(HERE, 'sudokupad', 'quartet.json'), 'utf8'))
 const solution = saved.metadata?.solution ?? saved.solution.join('')
