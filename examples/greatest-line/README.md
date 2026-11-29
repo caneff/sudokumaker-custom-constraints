@@ -11,10 +11,10 @@ component checks nothing else. Spec: #1002.
 
 The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
 
-https://sudokumaker.app/p/DCfzDJJC9J
+https://sudokumaker.app/p/j7FFG86rdg
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from. The
-four LMD timing fixtures are under `## Timing fixtures`.
+four LMD timing fixtures are under `## Timing`.
 
 ## The board
 
@@ -64,10 +64,10 @@ range comes from `helpers.digits`.
   seen cells kept distinct. A candidate stays only if some legal filling uses
   it. The header holds the soundness argument.
 - **Long-line fallback.** Above a cutoff the component uses a min/max check
-  on the candidates that ignores which cells see each other. The cutoff is
-  `ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS` (13) when the range has at most 9
-  digits and `ENUMERATE_MAX_CELLS` (8) otherwise. Both measurements, and the
-  fixture timing that set 13, are in `OPTIMIZATION_LOG.md`.
+  on the candidates that ignores which cells see each other. The cutoff,
+  `ENUMERATE_MAX_CELLS`, is keyed on the digit count: 13 cells up to 9
+  digits, 8 up to 16, 6 up to 20, 5 up to 25 and 4 above. The measurements,
+  and the fixture timing that set 13, are in `OPTIMIZATION_LOG.md`.
 - **House high-digit step.** A digit is high when twice it reaches the top
   digit, so at most one non-G cell is high and a line holds at most two. In
   each full house the line enters, its cells there hold at most k high digits
@@ -90,9 +90,9 @@ range comes from `helpers.digits`.
 | `GreatestLineComponent.js` | The component: the paste target. |
 | `fixture.mjs` | The rule on a full line, written from the rules text, and a random legal line, for the harnesses. |
 | `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), and the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three). |
-| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to past the threshold, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. |
+| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. |
 | `update-strength.test.mjs` | The never-weaker fuzz against `.golden/GreatestLineComponent.floor.js`, the first version frozen. |
-| `OPTIMIZATION_LOG.md` | Every speed attempt, and the threshold measurement. |
+| `OPTIMIZATION_LOG.md` | Every speed attempt, and the cutoff measurements. |
 | `main.js` | Registers one component per drawn group. |
 | `line_model.py` | The rule as a CP-SAT model: the rule's one home on the Python side. |
 | `line_model.test.py` | The model against hand-built legal and rule-breaking lines, and a random sweep against the rule stated from the rules text. |
@@ -126,7 +126,7 @@ uv run examples/greatest-line/build_fixtures.py
 uv run examples/greatest-line/convert_sudokupad.py <sudokupad id> > examples/greatest-line/sudokupad/<board>.json
 ```
 
-## Timing fixtures
+## Timing
 
 Four published Greatest Line puzzles from Logic Masters Deutschland, converted
 from SudokuPad so `just time greatest-line --board timing-fixture-<board>.txt`

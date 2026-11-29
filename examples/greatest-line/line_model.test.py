@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE))
 
 from carve import make_grid
 from line_model import build_model, rule_holds
+from ortools.sat.python import cp_model
 from sudoku_kit.cpsat import SOLVED, solver
 
 GRID = [
@@ -64,8 +65,17 @@ def stated(digits):
 
 
 def model_accepts(grid, lines):
+    """Whether the model admits `grid` under `lines`: True on a solution,
+    False on a proven INFEASIBLE. Any other status (a timeout's UNKNOWN) is no
+    verdict and fails the test rather than reading as a rejection."""
     m, _x = build_model(lines, grid)
-    return solver(10).Solve(m) in SOLVED
+    status = solver(10).Solve(m)
+    if status in SOLVED:
+        return True
+    assert status == cp_model.INFEASIBLE, (
+        f"no verdict on {lines}: {cp_model.CpSolverStatus.Name(status)}"
+    )
+    return False
 
 
 def random_path(rng, length):

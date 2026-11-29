@@ -4,8 +4,8 @@
 // that cross boxes (random houses over part of the line, each declared only
 // over cells whose true digits differ, so repeats sit across the houses),
 // lines inside one house (all digits distinct), lengths from 3 to two past
-// the enumeration threshold so the min/max fallback runs too, and digit
-// ranges other than 1-9, 0-based and wider than 9 included.
+// the range's own enumeration cutoff so the min/max fallback runs too, and
+// digit ranges other than 1-9, 0-based and wider than 9 included.
 //
 // A second check holds the enumeration to its claim of exact support on small
 // lines: every candidate it keeps is used by some legal filling, found by
@@ -16,14 +16,11 @@ import { construct, installGlobals, makeIo, makeRng, makeSeeder, makePuzzle, fix
 import { greatestLineHolds, legalLine } from './fixture.mjs'
 
 const HERE = import.meta.dirname
-const { load, read } = makeIo(HERE)
+const { load } = makeIo(HERE)
 const { rnd, pick } = makeRng(1004)
-const mod = load('GreatestLineComponent.js')
-const SRC = read('GreatestLineComponent.js')
-const THRESHOLD_WIDE = +SRC.match(/^const ENUMERATE_MAX_CELLS = (\d+)$/m)[1]
-const THRESHOLD_UP_TO_9 = +SRC.match(/^const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = (\d+)$/m)[1]
+const mod = load('GreatestLineComponent.js', ['enumerateMaxCells'])
 // The enumeration cutoff the component uses for the range lo..hi.
-const thresholdFor = (lo, hi) => (hi - lo + 1 <= 9 ? THRESHOLD_UP_TO_9 : THRESHOLD_WIDE)
+const thresholdFor = (lo, hi) => mod.enumerateMaxCells(hi - lo + 1)
 
 const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
 
@@ -75,7 +72,7 @@ function draw (kind, n, lo, hi) {
 }
 
 const RANGES = [[1, 9], [1, 6], [0, 8], [1, 16], [1, 29]]
-const maxLength = ([lo, hi]) => (hi >= 29 ? 6 : hi >= 16 ? THRESHOLD_WIDE : thresholdFor(lo, hi) + 2)
+const maxLength = ([lo, hi]) => thresholdFor(lo, hi) + 2
 const iters = ([lo, hi]) => (hi >= 29 ? 400 : hi >= 16 ? 1000 : 2000)
 
 let bad = 0

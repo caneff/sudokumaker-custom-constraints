@@ -40,7 +40,8 @@ assert.deepStrictEqual((await solveDocument(structuredClone(doc))).solutions, [s
 // The app's logical solver finishes the board, to gen.json's solution.
 assert.deepStrictEqual(await logicalSolveDocument(structuredClone(doc)), { grid: solution, solved: true }, 'logic alone')
 
-// Without the lines the givens are far from unique: the rule does the work.
+// Without the lines, plain sudoku logic stalls on the givens: the rule does the
+// work. (build_link.test.py proves the givens alone are not unique.)
 {
   const plain = structuredClone(doc)
   plain.puzzle.constraints = plain.puzzle.constraints.filter(c => c.definition?.name !== 'Greatest Line')

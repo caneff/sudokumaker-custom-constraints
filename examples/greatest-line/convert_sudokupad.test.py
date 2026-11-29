@@ -45,7 +45,7 @@ def region_rows(board):
 
 def test_scl_lines_are_the_olive_lines():
     board = convert(saved("greatest-line"), line_color="#9ab973ff")
-    assert (board.title, board.author) == ("The Greatest Line", "Dorlir")
+    assert board.title == "The Greatest Line"
     assert len(board.lines) == 9
     # The long line, R5C1 up to R1C1, along to R1C5 and down to R3C5.
     assert board.lines[0] == [
@@ -60,9 +60,12 @@ def test_scl_lines_are_the_olive_lines():
 
 
 def test_scl_lines_of_another_colour_are_left_out():
-    # Dorlir's Line draws two light-green frame lines off the cell centres
-    # beside its nine olive lines.
-    board = convert(saved("dorlirs-line"), line_color="#9eb370ff")
+    # Dorlir's Line draws three green frame lines (one #9ecf74ff, two
+    # #cce38bff) off the cell centres beside its nine olive lines.
+    data = saved("dorlirs-line")
+    colours = sorted(line["color"] for line in data["lines"])
+    assert colours.count("#9eb370ff") == 9 and len(colours) == 12
+    board = convert(data, line_color="#9eb370ff")
     assert len(board.lines) == 9
     # A diagonal step, R4C3 to R7C5.
     assert board.lines[2] == [(3, 2), (4, 3), (5, 4), (6, 4)]
@@ -98,7 +101,7 @@ def test_scl_givens_and_irregular_regions():
 
 def test_fpuzzles_lines_and_solution():
     board = convert(saved("quartet"), line_color="#B5CB99")
-    assert (board.title, board.author) == ("Quartet", "Qodec")
+    assert board.title == "Quartet"
     assert len(board.lines) == 14
     assert board.lines[0] == [(5, 3), (5, 2), (5, 1), (5, 0)]
     assert board.lines[11] == [(6, 4), (6, 5), (7, 5)]
@@ -119,13 +122,60 @@ def test_fpuzzles_givens_and_irregular_regions():
     assert region_rows(board)[0] == "001011222"
 
 
-def test_a_colour_no_line_has_is_refused():
+def refused(data, line_color, reason):
+    """Assert that converting `data` raises a ValueError naming `reason`."""
     try:
-        convert(saved("greatest-line"), line_color="#123456ff")
+        convert(data, line_color=line_color)
     except ValueError as e:
-        assert "#123456ff" in str(e)
+        assert reason in str(e), f"refused for another reason: {e}"
     else:
-        raise AssertionError("a colour with no line converted")
+        raise AssertionError(f"converted a puzzle that should be refused: {reason}")
+
+
+def test_a_colour_no_line_has_is_refused():
+    refused(saved("greatest-line"), "#123456ff", "#123456ff")
+
+
+# Each feature the converter does not carry is refused, never dropped: one
+# edited copy of a saved puzzle per refusal.
+
+
+def test_scl_unknown_feature_is_refused():
+    data = copy.deepcopy(saved("greatest-line"))
+    data["arrows"] = [{"wayPoints": [[0.5, 0.5], [1.5, 1.5]]}]
+    refused(data, "#9ab973ff", "['arrows']")
+
+
+def test_scl_cages_are_refused():
+    data = copy.deepcopy(saved("greatest-line"))
+    data["cages"] = [{"cells": [[0, 0], [0, 1]], "value": "5"}]
+    refused(data, "#9ab973ff", "cages")
+
+
+def test_scl_overlay_that_is_no_black_dot_is_refused():
+    data = copy.deepcopy(saved("olive-garden"))
+    data["overlays"][0]["backgroundColor"] = "#FFFFFF"
+    refused(data, "#b0cf89ff", "no black dot")
+
+
+def test_scl_segment_off_the_45_degree_grid_is_refused():
+    data = copy.deepcopy(saved("greatest-line"))
+    line = next(x for x in data["lines"] if x["color"] == "#9ab973ff")
+    line["wayPoints"] = [[0.5, 0.5], [1.5, 2.5]]
+    refused(data, "#9ab973ff", "off the 45-degree grid")
+
+
+def test_fpuzzles_unknown_feature_is_refused():
+    data = copy.deepcopy(saved("quartet"))
+    data["thermometer"] = [{"lines": [["R1C1", "R1C2"]]}]
+    refused(data, "#B5CB99", "['thermometer']")
+
+
+def test_fpuzzles_malformed_cell_name_is_refused():
+    data = copy.deepcopy(saved("quartet"))
+    entry = next(x for x in data["line"] if x.get("outlineC") == "#B5CB99")
+    entry["lines"][0][0] = "r1c1"
+    refused(data, "#B5CB99", "not an f-puzzles cell name")
 
 
 if __name__ == "__main__":

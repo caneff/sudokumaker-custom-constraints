@@ -45,7 +45,6 @@ FPUZ_KEYS = {
 
 class Board(NamedTuple):
     title: str
-    author: str
     regions: list  # lists of (row, column), one per region
     givens: dict  # {(row, column): digit}
     lines: list  # lists of (row, column), in line order, each cell once
@@ -90,7 +89,6 @@ def _scl(data, line_color):
     sol = meta["solution"]
     return Board(
         meta["title"],
-        meta["author"],
         regions,
         givens,
         lines,
@@ -158,7 +156,6 @@ def _fpuz(data, line_color):
     sol = "".join(str(d) for d in data["solution"])
     return Board(
         data["title"],
-        data["author"],
         regions,
         givens,
         lines,
@@ -169,6 +166,8 @@ def _fpuz(data, line_color):
 
 def _cell_named(name):
     m = re.fullmatch(r"R(\d+)C(\d+)", name)
+    if m is None:
+        raise ValueError(f"not an f-puzzles cell name: {name!r}")
     return (int(m[1]) - 1, int(m[2]) - 1)
 
 

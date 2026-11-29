@@ -289,8 +289,8 @@ console.log('bundle-solve-lib: solveDocument throwing-component ok')
 
 // logicalSolveDocument: the app's logical solver (repeated single steps, the
 // AutoStep button's loop) on a "sudoku" document. It finishes a board logic
-// can finish, stops without guessing on one it cannot, and refuses a board
-// whose givens already break a rule.
+// can finish, stops without guessing on one it cannot, refuses a board
+// whose givens already break a rule, and throws when a step breaks the board.
 {
   const SOLVED = '197523468526948713438716952319854627652397184784162539941235876275689341863471295'
   const sudokuDoc = blanks => ({
@@ -316,6 +316,24 @@ console.log('bundle-solve-lib: solveDocument throwing-component ok')
   const broken = sudokuDoc([])
   broken.puzzle.cells[1] = { value: 1, given: true }
   await assert.rejects(() => logicalSolveDocument(broken), /rejected the initial grid/)
+
+  // A board that starts valid and breaks only once a step has run: a custom
+  // component stops the board as soon as cell 0 is solved. The starting grid
+  // passes (cell 0 is open), the step that fills cell 0 wakes the component,
+  // and the solve must throw rather than report the broken grid as an answer.
+  const trapped = sudokuDoc([0, 1])
+  trapped.puzzle.constraints.push({
+    type: 1000,
+    input: {},
+    style: {},
+    definition: {
+      name: 'Trap',
+      input: [],
+      backend: { type: 'code', code: "puzzle.addConstraintComponent(new TrapComponent('trap', [0]))" },
+      components: [{ name: 'TrapComponent', code: "function * update (instance, puzzle) {\n  if (puzzle.hasValue(0)) yield puzzle.stop('the trap closed')\n}" }]
+    }
+  })
+  await assert.rejects(() => logicalSolveDocument(trapped), /a logic step broke the board: the trap closed/)
 }
 console.log('bundle-solve-lib: logicalSolveDocument ok')
 

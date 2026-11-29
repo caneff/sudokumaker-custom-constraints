@@ -11,18 +11,25 @@
 //! allows. Two line cells hold different digits only when the solver says they
 //! see each other. The digit range comes from `helpers.digits`.
 
-// Lines of more cells than this use the min/max check instead of enumerating
-// fillings. The cost grows with the digit count far faster than with the cell
-// count, so a range of at most 9 digits has its own cutoff (Chris,
-// 2026-11-28). The measurements behind both numbers are in OPTIMIZATION_LOG.md.
-const ENUMERATE_MAX_CELLS = 8
-const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = 13
+// The longest line the component enumerates, keyed on the range's digit
+// count as [most digits, most cells]; a longer line gets the min/max check.
+// The cost grows with the digit count far faster than with the cell count.
+// Above 9 digits each cutoff is the longest line whose worst case (every cell
+// open, the line inside one house) stays near 5 ms per call; at most 9 digits
+// the LMD fixtures set it (Chris, 2026-11-28: optimize for 1-9 first). The
+// measurements are in OPTIMIZATION_LOG.md.
+const ENUMERATE_MAX_CELLS = [[9, 13], [16, 8], [20, 6], [25, 5], [Infinity, 4]]
 
-// `watch` is every cell whose change should rerun `update`: main.js passes the
-// whole board, since the houses the line enters are read only at solve time
-// (gotcha 6) and `cellIds` is fixed when the component is built.
+function enumerateMaxCells (digitCount) {
+  return ENUMERATE_MAX_CELLS.find(([digits]) => digitCount <= digits)[1]
+}
+
+// `watch` is every cell whose change should rerun `update`, the line included:
+// main.js passes the whole board, since the houses the line enters are read
+// only at solve time (gotcha 6) and `cellIds` is fixed when the component is
+// built.
 function getAffectedCells (line, watch = line) {
-  return [...new Set([...line, ...watch])]
+  return watch
 }
 
 function setParams (instance, line) {
@@ -38,6 +45,15 @@ function lowBit (mask) {
 
 function highBit (mask) {
   return mask === 0 ? -1 : 31 - Math.clz32(mask)
+}
+
+// The Change that removes the digits of `mask` from `cell`, or null when the
+// mask is empty.
+function removal (puzzle, mask, cell) {
+  if (mask === 0) return null
+  const drop = []
+  for (let m = mask; m !== 0; m &= m - 1) drop.push(lowBit(m))
+  return puzzle.removeCandidatesFromCell(SudokuDigitSet.from(drop), cell)
 }
 
 // Which line cells see each other, as `sees[i]`, a bitmask over line
@@ -166,27 +182,43 @@ function boundSupport (cand) {
 }
 
 // The full houses the line enters, as { pos, rest }: the line positions inside
-// the house and the house's cells off the line. Read from `update`, where
-// every house is registered (gotcha 6), and latched like `seenMasks`. A
-// HouseComponent holds every digit exactly once (bundle-api-reference § House);
-// one of any other size is not a full house and is skipped.
+// the house and the house's cells off the line. Found through the solver's
+// public seen-cell queries: for a line cell c and a cell x it sees, the
+// candidate is c, x and every cell both see. It is kept when it holds exactly
+// as many cells as there are digits and every two of its cells see each other:
+// such cells hold every digit exactly once, a full house, whatever constraint
+// keeps them apart. A row, a column or a region is found from any two of its
+// cells that share no other house. A house this misses only weakens the step.
+// Read from `update`, where every house is registered (gotcha 6), and latched
+// like `seenMasks`.
 function lineHouses (instance, puzzle, digitCount) {
   if (instance.houses) return instance.houses
   const at = new Map(instance.line.map((cell, i) => [cell, i]))
-  const houses = []
-  for (const house of puzzle.state.getHouseComponents()) {
-    const cells = house.cellIds
-    if (cells.length !== digitCount) continue
-    let pos = 0
-    const rest = []
-    for (const cell of cells) {
-      if (at.has(cell)) pos |= 1 << at.get(cell)
-      else rest.push(cell)
-    }
-    if (pos !== 0) houses.push({ pos, rest })
+  const seen = new Map()
+  const seenBy = cell => {
+    if (!seen.has(cell)) seen.set(cell, puzzle.getCellsSeenByCell(cell))
+    return seen.get(cell)
   }
-  instance.houses = houses
-  return houses
+  const houses = new Map()
+  for (const c of instance.line) {
+    const sc = seenBy(c)
+    for (const x of sc) {
+      const cells = [c, x]
+      for (const y of seenBy(x)) if (y !== c && sc.has(y)) cells.push(y)
+      if (cells.length !== digitCount) continue
+      const key = [...cells].sort((a, b) => a - b).join()
+      if (houses.has(key) || !puzzle.getCellsSeeEachOther(cells)) continue
+      let pos = 0
+      const rest = []
+      for (const cell of cells) {
+        if (at.has(cell)) pos |= 1 << at.get(cell)
+        else rest.push(cell)
+      }
+      houses.set(key, { pos, rest })
+    }
+  }
+  instance.houses = [...houses.values()]
+  return instance.houses
 }
 
 function bitCount (mask) {
@@ -226,11 +258,8 @@ function * houseHighDigits (houses, line, keep, asG, puzzle, lo, hi) {
     }
     if (free.length > need - k) continue
     for (const cell of free) {
-      const low = puzzle.getCandidatesBitMask(cell) & ~high
-      if (low === 0) continue
-      const drop = []
-      for (let m = low; m !== 0; m &= m - 1) drop.push(lowBit(m))
-      yield puzzle.removeCandidatesFromCell(SudokuDigitSet.from(drop), cell)
+      const change = removal(puzzle, puzzle.getCandidatesBitMask(cell) & ~high, cell)
+      if (change) yield change
     }
   }
 }
@@ -242,12 +271,11 @@ function * update (instance, puzzle) {
   // A cell with no candidates means the board has already failed.
   if (cand.some(mask => mask === 0)) return
   const { minDigit: lo, maxDigit: hi } = helpers.digits
-  // The support depends only on the line's candidates, and `update` now wakes
-  // on any cell of the board: reuse the last answer while they stand.
+  // The support depends only on the line's candidates, and `update` wakes on
+  // every cell it watches: reuse the last answer while the line's stand.
   const key = cand.join()
   if (instance.supportKey !== key) {
-    const maxCells = hi - lo + 1 <= 9 ? ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS : ENUMERATE_MAX_CELLS
-    instance.support = line.length > maxCells
+    instance.support = line.length > enumerateMaxCells(hi - lo + 1)
       ? boundSupport(cand)
       : enumerateSupport(instance, cand, seenMasks(instance, puzzle), lo)
     instance.supportKey = key
@@ -258,9 +286,8 @@ function * update (instance, puzzle) {
     return
   }
   for (let i = 0; i < line.length; i++) {
-    const drop = []
-    for (let m = cand[i] & ~keep[i]; m !== 0; m &= m - 1) drop.push(lowBit(m))
-    if (drop.length > 0) yield puzzle.removeCandidatesFromCell(SudokuDigitSet.from(drop), line[i])
+    const change = removal(puzzle, cand[i] & ~keep[i], line[i])
+    if (change) yield change
   }
   yield * houseHighDigits(lineHouses(instance, puzzle, hi - lo + 1), line, keep, asG, puzzle, lo, hi)
 }

@@ -94,9 +94,7 @@ if __name__ == "__main__":
         # Code drift: a changed component builds a different link.
         drifted = tmp / f"{TIMED_COMPONENT}.js"
         source = (HERE / f"{TIMED_COMPONENT}.js").read_text()
-        drifted.write_text(
-            source.replace("ENUMERATE_MAX_CELLS = 8", "ENUMERATE_MAX_CELLS = 7")
-        )
+        drifted.write_text(source.replace("[[9, 13], [16, 8]", "[[9, 12], [16, 8]"))
         assert drifted.read_text() != source, "the drift fixture changed nothing"
         assert build(component_path=drifted)[0] != committed, (
             "drifted code built the same link"

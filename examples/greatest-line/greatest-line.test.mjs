@@ -1,9 +1,13 @@
-// One hand-worked case per behaviour the ticket names (#1004): `validate` on a
-// full line, the short-group warning, and the enumeration witness the min/max
-// check misses. Run: node examples/greatest-line/greatest-line.test.mjs
+// One hand-worked case per behaviour: `validate` on a full line, the
+// short-group warning, the empty-cell return, the enumeration witness the
+// min/max check misses, the house witness, and main.js's whole-board watch.
+// Run: node examples/greatest-line/greatest-line.test.mjs
 
 import assert from 'assert'
+import { join } from 'path'
 import { construct, installGlobals, makeIo, makePuzzle, fixpoint, patchSource } from '../_shared/harness-lib.mjs'
+import { runBackend } from '../_shared/backend-runner.mjs'
+import { assembleSource } from '../_shared/include.mjs'
 
 const HERE = import.meta.dirname
 const { load } = makeIo(HERE)
@@ -71,8 +75,8 @@ function witness (m) {
   return [...p._cand.get(0)].sort((a, b) => a - b)
 }
 assert.deepStrictEqual(witness(mod), [4, 5, 6, 7, 8, 9], 'G loses every digit below 4 in a box')
-// The fallback alone (threshold 0) keeps 3: the case the enumeration exists for.
-const fallback = load('GreatestLineComponent.js', [], src => patchSource(src, /^const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = \d+$/m, 'const ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = 0'))
+// The fallback alone (cutoff 0) keeps 3: the case the enumeration exists for.
+const fallback = load('GreatestLineComponent.js', [], src => patchSource(src, /^const ENUMERATE_MAX_CELLS = .*$/m, 'const ENUMERATE_MAX_CELLS = [[Infinity, 0]]'))
 assert.deepStrictEqual(witness(fallback), [3, 4, 5, 6, 7, 8, 9], 'the min/max check keeps 3')
 
 // The same line bare (cells 1 and 2 see nothing): 1 + 1 < 3 is legal, so 3 stays.
@@ -106,6 +110,23 @@ function houseWitness (m, cand) {
   // One fewer cell able to go high: the row cannot hold its five high digits.
   const dead = houseWitness(mod, { ...cand, 6: [1, 2, 3, 4] })
   assert.ok(dead.isDead(), 'three free cells for four high digits fails the branch')
+}
+
+// main.js hands every component the whole board to watch, so the house step
+// reruns when a cell off the line changes: the line is the component's cells,
+// and its affected cells are every cell of the board.
+{
+  const registered = []
+  const puzzle = { width: 9, height: 9, addConstraintComponent: c => registered.push(c) }
+  const groups = [{ cells: [0, 1, 2] }, { cells: [40, 41, 49, 50] }]
+  const helpers = { naming: { getCageName: (kind, cells) => `${kind} ${cells[0]}` } }
+  runBackend(assembleSource(join(HERE, 'main.js')), { puzzle, helpers, input: { groups } })
+  assert.strictEqual(registered.length, 2, 'one component per group')
+  const board = Array.from({ length: 81 }, (_, i) => i)
+  registered.forEach(({ args: [, line, watch] }, i) => {
+    assert.deepStrictEqual(line, groups[i].cells, `group ${i}: its cells are the line`)
+    assert.deepStrictEqual([...mod.getAffectedCells(line, watch)].sort((a, b) => a - b), board, `group ${i}: watches the whole board`)
+  })
 }
 
 console.log('PASS')

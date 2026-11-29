@@ -70,17 +70,13 @@ def build_eight_columns():
     return link
 
 
-def eight_columns_path():
-    return HERE / f"timing-fixture-{EIGHT_COLUMNS}.txt"
-
-
 def board_of(fixture):
     data = json.loads((HERE / "sudokupad" / f"{fixture.slug}.json").read_text())
     return convert(data, fixture.line_color)
 
 
-def link_path(fixture):
-    return HERE / f"timing-fixture-{fixture.slug}.txt"
+def link_path(slug):
+    return HERE / f"timing-fixture-{slug}.txt"
 
 
 def edge_id(a, b):
@@ -141,8 +137,8 @@ def build(fixture):
 if __name__ == "__main__":
     for f in FIXTURES:
         link = build(f)
-        link_path(f).write_text(link + "\n")
-        print(f"wrote {link_path(f).name} ({len(link)} chars)")
+        link_path(f.slug).write_text(link + "\n")
+        print(f"wrote {link_path(f.slug).name} ({len(link)} chars)")
     link = build_eight_columns()
-    eight_columns_path().write_text(link + "\n")
-    print(f"wrote {eight_columns_path().name} ({len(link)} chars)")
+    link_path(EIGHT_COLUMNS).write_text(link + "\n")
+    print(f"wrote {link_path(EIGHT_COLUMNS).name} ({len(link)} chars)")

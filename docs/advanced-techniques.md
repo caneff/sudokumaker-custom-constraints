@@ -45,7 +45,13 @@ candidate sets.
 **Fragile.** Everything here is private state: `puzzle.state.constraintComponents`,
 `.candidateSetMap.map`, `removeConstraintComponent`, `getComponents`, and the
 string match on `.name` (`"the killer cage at"`, `"quadruple at"`,
-`"numbered room"`). A rename of any built-in breaks it silently.
+`"numbered room"`). A rename of any built-in breaks it silently. The live app
+(v2026.11.08-800383e) also marks any constraint whose code reads
+`puzzle.state` with a warning in its element list: "The implementation of this
+constraint uses internals (puzzle.state), which will stop working in a future
+update." Greatest Line's first house step read it and showed that warning on
+the shipped link (#1002); the public seen-cell queries on `puzzle`
+(`getCellsSeenByCell`, `getCellsSeeEachOther`) replaced it.
 
 ## 2. `replaceComponent` as a state machine
 

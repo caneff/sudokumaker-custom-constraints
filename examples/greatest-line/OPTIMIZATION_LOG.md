@@ -6,8 +6,9 @@ numbers that decided it. Read this before trying a new one.
 | Variant | Kept / rejected | Mock-probe numbers | Real-app timing | Board + caveat | Commit |
 |---|---|---|---|---|---|
 | Base: exact support by enumeration, memoized on (position, largest placed, each later cell's barred digits); min/max fallback above `ENUMERATE_MAX_CELLS = 8` | kept (first slice) | soundness: 87 pools, 0 violations; exact against brute force on 4,228 short-line states | — | no board yet; the LMD fixtures time it (#1002) | #1004 |
-| House high-digit step: in a full house the line enters, the line's cells hold at most k high digits (2d ≥ top digit), so when exactly the needed number of the house's other cells can go high, each must; components watch the whole board, line support cached on the line's candidates | kept (SHIP, controller's ruling 2026-11-28) | soundness: 164 pools incl. a full-house pool, 0 violations; never-weaker fuzz passes | The Greatest Line 0.42× cold, 0.31× after-logical; the other four DNF → DNF (below) | LMD fixtures + eight-columns, 1-9 | #1007 |
+| House high-digit step: in a full house the line enters, the line's cells hold at most k high digits (2d ≥ top digit), so when exactly the needed number of the house's other cells can go high, each must; components watch the whole board, line support cached on the line's candidates | kept (SHIP, Chris's ruling 2026-11-28) | soundness: 164 pools incl. a full-house pool, 0 violations; never-weaker fuzz passes | The Greatest Line 0.42× cold, 0.31× after-logical; the other four DNF → DNF (below) | LMD fixtures + eight-columns, 1-9 | #1007 |
 | Cutoff keyed on digits: enumerate up to `ENUMERATE_MAX_CELLS_UP_TO_9_DIGITS = 13` cells when the range has at most 9 digits; wider ranges keep 8 | kept (#1007) | 1-9, one call, every cell open: 13 cells at most 2.8 ms in contiguous house shapes, 15.3 ms with every third cell in one house (below) | The Greatest Line 0.75× cold, 400 → 0 ms after-logical; Dorlir's Line DNF → 100 ms cold, 0 ms after-logical; Olive Garden DNF → DNF | The Greatest Line, Dorlir's Line, Olive Garden (the fixtures with lines over 8 cells), 1-9 | #1007 |
+| Cutoff for wider ranges keyed on the digit count: `ENUMERATE_MAX_CELLS` becomes a table, 8 cells up to 16 digits, 6 up to 20, 5 up to 25, 4 above (it was 8 for every range over 9 digits) | kept (#1002 fix round) | one call, every cell open, the line inside one house: 1-16 8 cells 5.4 ms, 1-20 6 cells 5.8 ms, 1-25 5 cells 6.0 ms, 1-29 4 cells 1.7 ms (was 386.8 ms at 8 cells) (below) | none: no fixture has more than 9 digits | mock probe only; weaker than the frozen floor on lines of 5-8 cells above 16 digits, a range the never-weaker sweep does not draw | #1002 |
 
 ## The fallback threshold
 
@@ -37,9 +38,32 @@ The min/max check costs at most 0.08 ms at any of these sizes.
 1-9, the classic board the spec ships and every LMD fixture, an 8-cell line
 costs under 0.5 ms. The cost grows with the digit count much faster than
 with the cell count: at 1-29 an 8-cell line inside one house costs 400 ms per
-call, so a wide-range board with long lines would want a lower threshold or a
-threshold keyed on digits as well as cells. #1007 kept 8 for wider ranges and gave
-a range of at most 9 digits its own cutoff, below.
+call, so a wide-range board with long lines wants a lower cutoff. #1007 gave
+a range of at most 9 digits its own cutoff (below); the fix round of #1002
+keyed the wider ranges on the digit count too (below).
+
+### The cutoff above 9 digits (#1002 fix round)
+
+Chris's ruling of 2026-11-28 asks for a cutoff keyed on the digit count. Each
+range above 9 digits now takes the longest line whose worst case stays near
+5 ms per call, the bar 8 was chosen by at 1-16. One `update` call, every cell
+open, the line inside one house (the slowest shape above), enumeration forced
+on, best of 3, harness mock, 2026-11-29, one-minute load 5:
+
+| Range | 3 | 4 | 5 | 6 | 7 | 8 | 9 | cutoff |
+|-|-|-|-|-|-|-|-|-|
+| 1-12 | 0.2 ms | 0.3 ms | 0.5 ms | 0.6 ms | 1.1 ms | 1.3 ms | 1.5 ms | 8 |
+| 1-16 | 0.1 ms | 0.2 ms | 1.0 ms | 2.0 ms | 3.4 ms | 5.4 ms | 7.2 ms | 8 |
+| 1-20 | 0.1 ms | 0.5 ms | 2.1 ms | 5.8 ms | 11.9 ms | 21.4 ms | 34.1 ms | 6 |
+| 1-25 | 0.1 ms | 1.1 ms | 6.0 ms | 20.0 ms | 51.5 ms | 119.2 ms | 196.9 ms | 5 |
+| 1-29 | 0.2 ms | 1.7 ms | 10.3 ms | 45.0 ms | 145.4 ms | 386.8 ms | — | 4 |
+
+The steps are 8 up to 16 digits, 6 up to 20, 5 up to 25 and 4 above. 1-12
+could go higher, but one step for 10-16 keeps the table short; no board has
+been timed above 9 digits, so these are mock numbers only. A line past its
+cutoff loses the seen-cell distinctness the enumeration reads, so above 16
+digits the component prunes less than its frozen floor on lines of 5-8 cells.
+The never-weaker sweep draws 1-9, 0-8 and 1-16, where nothing changed.
 
 ### The 1-9 cutoff (#1007)
 
@@ -139,7 +163,7 @@ changes.
 
 **Why it ships.** The step clears the two-row rule on the one fixture whose
 baseline finishes. On the other four both sides fail to finish, which shows
-no harm the driver can measure (the spec run's controller, 2026-11-28).
+no harm the driver can measure (Chris, 2026-11-28).
 
 **Why eight columns does not move.** Chris added that board as the step's
 target. Each of its lines lies in one column, so a line puts at most one
