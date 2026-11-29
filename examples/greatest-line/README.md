@@ -283,7 +283,23 @@ time-link: app-solve.mjs: .scratch/links/A-timing-fixture-quartet.txt: all 3 rep
 time-link: app-solve.mjs: .scratch/links/A-timing-fixture-olive-garden.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
 ```
 
-Eight columns: PENDING (the rerun on the #1020 driver).
+Eight columns, rerun on the #1020 driver (`main` at 87919701): `just time`
+refused on its baseline's cold DNF, verbatim:
+
+```
+RuntimeError: app-solve.mjs: /tmp/tmp6yquythq/baseline_searchable.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+The candidate link, timed against the same code without the house step,
+reads refuted on both rows: the app rules the board out at setup and
+prints no time.
+
+| date | app | board | a | b | b/a | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-eight-columns.txt (a) vs B-timing-fixture-eight-columns.txt (b) cold | refuted (no time) | refuted (no time) | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-eight-columns.txt (a) vs B-timing-fixture-eight-columns.txt (b) after-logical | refuted (no time) | refuted (no time) | — | — |
+
+Eight columns goes DNF → refuted.
 
 The grouped count ships anyway (Chris's ruling 2026-11-29): "those are minor slowdowns compared to enabling new power", the new
 power being boards like eight columns refuted without search.
