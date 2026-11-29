@@ -108,6 +108,17 @@ range comes from `helpers.digits`.
   - *Skip.* The component hashes every cell's candidates and skips a call
     whose hash matches the last sweep that changed nothing.
   - Timing and why: `## Timing` below and `OPTIMIZATION_LOG.md`.
+- **Required digits (#1017).** The exact support also returns the digits
+  every legal filling of the line holds. A line records the new ones, not
+  yet placed, with the solver's required-digit sets, whose hidden-single and
+  pointing steps then use them: a line that must hold a 9 its row-3 cells
+  alone can take points the 9 out of row 3. It records them by replacing
+  itself with a copy that remembers what it recorded, plus a built-in
+  `RequiredDigitsComponent` over the line; registering that component is the
+  solver's own `markDigitsAsRequiredForComponent`. Both live on the search
+  node, so a backtrack drops them. No `puzzle.state`: the app warns on any
+  constraint that reads it. The long-line fallback records nothing. Timing:
+  `## Timing` below; it shipped by Chris's ruling (2026-11-29).
 - **`validate`.** A full line is valid when some cell beats the sum of the two
   largest other cells.
 - A group of fewer than 3 cells is an authoring slip: the component logs a
@@ -119,10 +130,11 @@ range comes from `helpers.digits`.
 | File | What it is |
 |---|---|
 | `GreatestLineComponent.js` | The component: the paste target. |
-| `fixture.mjs` | The rule on a full line, written from the rules text, and a random legal line, for the harnesses. |
-| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three), `main.js`'s registrations, and the grouped count: eight columns refuted on rows 1-5 and, transposed, on columns 1-5; a box band and a box stack refuting on a board of boxes alone; and at equality free cells and a line's cells forced to 4 or more. |
+| `fixture.mjs` | The rule on a full line, written from the rules text, and a random legal line, for the harnesses; the tree's `main.js` and component source (`MAIN`, `COMPONENT`); and `treeFixture`, the eight-columns fixture link with the tree's code and, optionally, other givens, lines or component source, for the bundle tests. |
+| `greatest-line.test.mjs` | One hand-worked case each: `validate`, the short-group warning, the empty cell, the enumeration witness (a 3-cell line in a box drops G's 3, which the min/max check keeps), the house witness (a line capped at one high digit forces four cells of its row high, or fails the branch with three), `main.js`'s registrations, and the grouped count: eight columns refuted on rows 1-5 and, transposed, on columns 1-5; a box band and a box stack refuting on a board of boxes alone; and at equality free cells and a line's cells forced to 4 or more; the required digits: a line that must hold a 9 records it once and prunes nothing, bare or not, one whose required digits are not G's records them, and an open line records nothing. |
+| `required-digits.test.mjs` | A line's required 9 through the solver bundle's logical steps with the tree's code: one `PointingRequiredDigits` step takes the 9 out of row 3 and box 1 with no trial, where the same board without the record needs by-contradiction trials. |
 | `eight-columns.test.mjs` | Eight columns through the solver bundle's logical steps with the tree's code: the initial grid is rejected with the grouped count's message; and a board with no houses, whose geometric rows a row check would refute, is refuted by nothing and solves as it does without the grouped count. |
-| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. The grouped count: its caps against brute force, and whole boards (generated grids of 3x3, 2x3 and 2x2 boxes, regular and irregular, with column lines as on eight columns or king-move paths; boards with only regions, with no house, and with houses smaller than the digit range; a 1-16 board; the long-line path, with the enumeration cutoff patched to 3 cells; partial states of the shipped board and the four LMD fixtures). |
+| `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lines sharing a full house with cells off the line, lengths 3 to two past each range's cutoff, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29; a recorded required digit the true line lacks counts as a violation, and each kind of line pool must record some. Also exact support and the required digits against brute force on short lines, and `validate`/`update` agreement on filled lines. The grouped count: its caps against brute force, and whole boards (generated grids of 3x3, 2x3 and 2x2 boxes, regular and irregular, with column lines as on eight columns or king-move paths; boards with only regions, with no house, and with houses smaller than the digit range; a 1-16 board; the long-line path, with the enumeration cutoff patched to 3 cells; partial states of the shipped board and the four LMD fixtures). |
 | `update-strength.test.mjs` | The never-weaker fuzz against `.golden/GreatestLineComponent.floor.js`, the first version frozen. |
 | `OPTIMIZATION_LOG.md` | Every speed attempt, and the cutoff measurements. |
 | `main.js` | Registers one component per drawn group, then the grouped count. |
@@ -342,3 +354,26 @@ solve ninefold and costs nothing measurable on the other two, so it stays
 (Chris's ruling 2026-11-29); Quartet, Olive
 Garden and eight columns refused on both sides (the pair's first link, a,
 refused first; the refusals are in `OPTIMIZATION_LOG.md`).
+
+### Required digits (#1017)
+
+`just time greatest-line [--board timing-fixture-<board>.txt]`, run
+2026-11-29 with the candidate committed on the branch and the links not yet
+rebuilt, 3 reps, non-deterministic solve off:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line | 900ms | 200ms | 0.22 | PASS |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 400ms | 100ms | 0.25 | PASS |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 100ms | 0ms | 0.00 | PASS |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) | 200ms | 200ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 100ms | 100ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-eight-columns.txt) | refuted (no time) | refuted (no time) | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-eight-columns.txt) after-logical | refuted (no time) | refuted (no time) | — | NO TIME |
+
+Two-row rule: the shipped board and The Greatest Line SHIP, Dorlir's Line NO
+SHIP, eight columns NO TIME. Quartet and Olive Garden refused on the baseline
+side (all 3 reps hit the 300 s timeout; verbatim in `OPTIMIZATION_LOG.md`).
+Olive Garden and eight columns first ran under the driver's busy-load warning
+and were rerun once on a quiet machine; the rows above are the reruns.

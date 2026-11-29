@@ -1,3 +1,38 @@
+import assert from 'assert'
+import { readFileSync } from 'fs'
+import { join } from 'path'
+import { decodeLinkFile } from '../_shared/bundle-solve-lib.mjs'
+
+const HERE = import.meta.dirname
+
+// The tree's main.js and component source, which treeFixture puts in a
+// document by default.
+export const MAIN = readFileSync(join(HERE, 'main.js'), 'utf8')
+export const COMPONENT = readFileSync(join(HERE, 'GreatestLineComponent.js'), 'utf8')
+// The wire type of the regions constraint (docs/gotchas.md #9).
+const REGIONS = 1
+
+// The eight-columns fixture link with the tree's code, so a test reads the
+// tree, not the code the link embeds: `backend` is its main code; `houses`
+// false makes it a "custom" board without its regions constraint; `lines`
+// replaces its drawn groups; `givens`, a map of cell id to digit, replaces
+// its givens; `component` replaces the component's source.
+export function treeFixture ({ backend = MAIN, houses = true, lines = null, givens = null, component = null } = {}) {
+  const doc = decodeLinkFile(join(HERE, 'timing-fixture-eight-columns.txt'))
+  const mine = doc.puzzle.constraints.find(c => c.definition?.name === 'Greatest Line')
+  mine.definition.backend.code = backend
+  const [segment] = mine.definition.components
+  assert.strictEqual(segment.name, 'GreatestLineComponent')
+  segment.code = component ?? COMPONENT
+  if (!houses) {
+    doc.puzzle.type = 'custom'
+    doc.puzzle.constraints = doc.puzzle.constraints.filter(c => c.type !== REGIONS)
+  }
+  if (lines) mine.input.groups = lines.map(cells => ({ cells, value: '' }))
+  if (givens) doc.puzzle.cells = doc.puzzle.cells.map((_, i) => (i in givens ? { value: givens[i], given: true } : {}))
+  return doc
+}
+
 // The Greatest Line rule on a full line, for the harnesses' own oracles: some
 // cell beats the sum of the two largest other cells. Written from the rules
 // text, not from the component, so a harness that checks the component

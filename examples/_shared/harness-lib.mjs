@@ -46,6 +46,19 @@ export class DigitSet {
   * [Symbol.iterator] () { for (let m = this.mask; m; m &= m - 1) yield 31 - Math.clz32(m & -m) }
 }
 
+// The app's built-in RequiredDigitsComponent as far as a harness needs it:
+// what a component hands `replaceComponent` to record that `cellIds` hold the
+// digits of `values` (docs/research/bundle-api-reference.md, RequiredDigits).
+// The mock keeps the record and checks it against the truth (fuzzSoundness);
+// it runs none of the component's own update.
+export class RequiredDigitsComponent {
+  constructor (name, values, cellIds) {
+    this.name = name
+    this.values = values
+    this.cellIds = cellIds
+  }
+}
+
 // A cell's `R#C#` label as the app builds it on a 9-wide board. A harness line
 // is cells 0..n-1 whatever the example's size, so on every size it names the
 // line's cells R1C1..R1Cn: enough for a message to name the right cell.
@@ -59,6 +72,7 @@ const getCellName = cell => `R${Math.floor(cell / 9) + 1}C${(cell % 9) + 1}`
 // names the wrong cell reads wrong here too.
 export function installGlobals (minDigit, maxDigit) {
   globalThis.SudokuDigitSet = DigitSet
+  globalThis.RequiredDigitsComponent = RequiredDigitsComponent
   globalThis.helpers = {
     digits: { minDigit, maxDigit },
     naming: {
@@ -325,6 +339,9 @@ export function makePuzzleApi (getSet, { houses = [] } = {}) {
     removeCandidateFromCells: (d, cs) => remove(1 << d, cs),
     filterCandidatesInCell: (s, c) => filter(maskOf(s, 'filterCandidatesInCell'), [c]),
     filterCandidatesInCells: (s, cs) => filter(maskOf(s, 'filterCandidatesInCells'), cs),
+    // The app's shape: the replacements as a list; which component is
+    // replaced is the solver's choice, never the first argument.
+    replaceComponent: (component, replacement) => ({ type: 'ReplaceComponent', with: [replacement].flat() }),
     // Apply one removal or filter Change; false when it emptied a cell, the
     // app's `failed` result. Any other type throws: only the builders above
     // make a Change here, and the app silently skips a type outside its enum,
@@ -348,7 +365,7 @@ export function makePuzzleApi (getSet, { houses = [] } = {}) {
 
 // The change builders makePuzzleApi exports, which makeMockCore watches.
 const BUILDERS = ['removeCandidateFromCell', 'removeCandidatesFromCell', 'removeCandidatesFromCells',
-  'removeCandidateFromCells', 'filterCandidatesInCell', 'filterCandidatesInCells']
+  'removeCandidateFromCells', 'filterCandidatesInCell', 'filterCandidatesInCells', 'replaceComponent']
 
 // The mock puzzle a harness runs components on: makePuzzleApi over the map
 // `getMap()` returns, read live so a search may reassign it wholesale, plus
@@ -357,7 +374,14 @@ const BUILDERS = ['removeCandidateFromCell', 'removeCandidatesFromCell', 'remove
 //   stop(message, cells)  the app's stop(): builds an AbortSolver Change, which
 //                         stops the branch when it is yielded, like any other
 //   applyChange(change)   applies a yielded Change (drainChanges calls it);
-//                         false when it failed: a stop, or a cell emptied
+//                         false when it failed: a stop, or a cell emptied.
+//                         A ReplaceComponent keeps its replacements for
+//                         takeReplacement and its RequiredDigitsComponents'
+//                         records for requiredRecords
+//   takeReplacement()     the replacements of the last ReplaceComponent
+//                         applied, or null, and forgets them
+//   requiredRecords()     every { values, cells } a RequiredDigitsComponent
+//                         recorded, in order
 //   takeUnyielded()       the Changes built since the last call and never
 //                         applied, and forgets them; drainChanges asserts none
 //   stopMessage()         the stop's message ('stopped' when it gave none),
@@ -369,6 +393,8 @@ const BUILDERS = ['removeCandidateFromCell', 'removeCandidatesFromCell', 'remove
 export function makeMockCore (getMap, { houses = [] } = {}) {
   const api = makePuzzleApi(c => getMap().get(c), { houses })
   let stopped = null
+  let replacement = null
+  const required = []
   const unyielded = new Set()
   const built = change => { unyielded.add(change); return change }
   const core = {
@@ -379,11 +405,20 @@ export function makeMockCore (getMap, { houses = [] } = {}) {
         throw new TypeError(`update yielded ${change === null ? 'null' : typeof change}, not a Change: the app reads .type off it`)
       }
       unyielded.delete(change)
+      if (change.type === 'ReplaceComponent') {
+        replacement = change.with
+        for (const c of change.with) {
+          if (c instanceof RequiredDigitsComponent) required.push({ values: c.values, cells: c.cellIds })
+        }
+        return true
+      }
       if (change.type !== 'AbortSolver') return api.applyChange(change)
       stopped = change.message || 'stopped'
       return false
     },
     takeUnyielded: () => { const out = [...unyielded]; unyielded.clear(); return out },
+    takeReplacement: () => { const out = replacement; replacement = null; return out },
+    requiredRecords: () => required,
     stopMessage: () => stopped,
     isDead: () => {
       if (stopped !== null) return true
@@ -440,7 +475,9 @@ export const columnsOf = width => Array.from({ length: width }, (_, col) => Arra
 // Drain a generator of Changes the way the app's runPass does
 // (bundle.claude.js:9006-9030): apply each yielded Change before resuming the
 // generator, and end the drain on the first one that fails -- a stop, or a
-// cell emptied. Returns the Changes applied, or null when one failed. A drain
+// cell emptied -- or on a ReplaceComponent, which is terminal there too
+// (bundle.claude.js:9107). Returns the Changes applied, or null when one
+// failed. A drain
 // that ran to its end
 // asserts the generator built no Change it never yielded: the app ignores
 // one, so a component that forgets to yield a removal prunes nothing there.
@@ -450,6 +487,7 @@ export function drainChanges (changes, p) {
   for (const change of changes) {
     applied.push(change)
     if (!p.applyChange(change)) { p.takeUnyielded(); return null }
+    if (change.type === 'ReplaceComponent') break
   }
   const lost = p.takeUnyielded()
   assert.strictEqual(lost.length, 0,
@@ -479,16 +517,28 @@ export function interleaveAtFirstYield (mod, inst, p, between) {
 // `{ mod, inst }`, run in order each pass. A failed change -- a stop() or an
 // emptied cell -- means the branch is dead, and that ends propagation for
 // every part at once, mid-pass included, as a failed result ends the app's
-// whole fixpoint. Reaching MAX_PASSES throws: a harness that checked a state
-// short of its fixpoint has not checked what it claims.
+// whole fixpoint. A part whose update yields a ReplaceComponent runs on as
+// the replacement that is not a RequiredDigitsComponent, and is marked
+// `removed` and skipped when there is none; a pass that replaced a part runs
+// another, as the app reruns the replacement's update when it registers it.
+// Reaching MAX_PASSES throws: a harness that checked a state short of its
+// fixpoint has not checked what it claims.
 const MAX_PASSES = 20
 export function fixpointAll (parts, p) {
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const before = p.total()
-    for (const { mod, inst } of parts) {
-      if (!runUpdate(mod, inst, p)) return
+    let replaced = false
+    for (const part of parts) {
+      if (part.removed) continue
+      if (!runUpdate(part.mod, part.inst, p)) return
+      const next = p.takeReplacement()
+      if (next === null) continue
+      replaced = true
+      const self = next.find(c => !(c instanceof RequiredDigitsComponent))
+      if (self === undefined) part.removed = true
+      else part.inst = self
     }
-    if (p.total() === before) return
+    if (p.total() === before && !replaced) return
   }
   throw new Error(`fixpointAll: never settled within ${MAX_PASSES} passes`)
 }
@@ -522,8 +572,18 @@ export function violates (mod, inst, p, truth) {
 }
 
 // What `violates` reads off a puzzle already run to a fixpoint.
+// A recorded digit counts once per time it is recorded over a list of cells:
+// the truth's cells there must hold it at least that often.
 function lostTruth (p, truth) {
   if (p.stopMessage() !== null) return { stopped: p.stopMessage() }
+  for (const { values, cells } of p.requiredRecords()) {
+    const held = cells.map(c => truth[c])
+    for (const v of values) {
+      const at = held.indexOf(v)
+      if (at < 0) return { required: values, cells }
+      held.splice(at, 1)
+    }
+  }
   for (const [c, v] of Object.entries(truth)) {
     if (!p._cand.get(+c).has(v)) return { cell: +c, lost: v }
     if (p._cand.get(+c).size === 0) return { cell: +c, empty: true }

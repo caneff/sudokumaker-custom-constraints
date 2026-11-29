@@ -5,7 +5,7 @@
 
 import assert from 'assert'
 import { join } from 'path'
-import { construct, installGlobals, makeIo, makePuzzle, fixpoint, patchSource } from '../_shared/harness-lib.mjs'
+import { construct, installGlobals, makeIo, makePuzzle, fixpoint, fixpointAll, patchSource } from '../_shared/harness-lib.mjs'
 import { runBackend } from '../_shared/backend-runner.mjs'
 import { assembleSource } from '../_shared/include.mjs'
 
@@ -110,6 +110,50 @@ function houseWitness (m, cand) {
   // One fewer cell able to go high: the row cannot hold its five high digits.
   const dead = houseWitness(mod, { ...cand, 6: [1, 2, 3, 4] })
   assert.ok(dead.isDead(), 'three free cells for four high digits fails the branch')
+}
+
+// The required digits (#1017). Cells 0 and 1 see each other and hold 6, 7 or
+// 9; cell 2 sees neither and holds 1. G is cell 0 or 1 and must beat the
+// other plus 1, so the pair is 9 with 6 or 7: every filling holds a 9 and a
+// 1. The 1 is placed, so the line records only the 9, over its cells, by
+// replacing itself with a copy that remembers it, and the copy records
+// nothing more.
+function required (cand, houses) {
+  const truth = { 0: 9, 1: 6, 2: 1 }
+  const p = makePuzzle(truth, c => cand[c], { houses })
+  const part = { mod, inst: construct(mod, 'greatest-line', [0, 1, 2]) }
+  fixpointAll([part], p)
+  return { p, part }
+}
+{
+  const { p, part } = required({ 0: [6, 7, 9], 1: [6, 7, 9], 2: [1] }, [[0, 1]])
+  assert.deepStrictEqual(p.requiredRecords(), [{ values: [9], cells: [0, 1, 2] }], 'the line must hold a 9')
+  assert.deepStrictEqual([0, 1].map(c => [...p._cand.get(c)].sort((a, b) => a - b)), [[6, 7, 9], [6, 7, 9]], 'and prunes nothing')
+  assert.strictEqual(part.inst.name, 'greatest-line', 'the copy keeps the line\'s name')
+  // Bare, the pair may repeat, but a repeated 6, 7 or 9 leaves no cell above
+  // the other two, so every filling still holds a 9.
+  const bare = required({ 0: [6, 7, 9], 1: [6, 7, 9], 2: [1] }, [])
+  assert.deepStrictEqual(bare.p.requiredRecords(), [{ values: [9], cells: [0, 1, 2] }], 'a bare line must hold a 9 too')
+  // Cell 2 open at 1 or 2: 9 > 7 + 1 and 9 > 6 + 2 both hold, so the 1 is
+  // not needed, and the 9 still is.
+  const open = required({ 0: [6, 7, 9], 1: [6, 7, 9], 2: [1, 2] }, [[0, 1]])
+  assert.deepStrictEqual(open.p.requiredRecords(), [{ values: [9], cells: [0, 1, 2] }], 'only the 9 when cell 2 is open')
+}
+// The required digits need not be G's. In one house, cells 1 and 2 hold 1 or
+// 2 and cell 0 holds 8 or 9: cell 0 is G either way, and the line must hold a
+// 1 and a 2, neither placed yet.
+{
+  const truth = { 0: 9, 1: 1, 2: 2 }
+  const cand = { 0: [8, 9], 1: [1, 2], 2: [1, 2] }
+  const p = makePuzzle(truth, c => cand[c], { houses: [[0, 1, 2]] })
+  fixpointAll([{ mod, inst: construct(mod, 'greatest-line', [0, 1, 2]) }], p)
+  assert.deepStrictEqual(p.requiredRecords(), [{ values: [1, 2], cells: [0, 1, 2] }], 'the line must hold a 1 and a 2')
+}
+// Every cell open: no digit is in every filling, so nothing is recorded.
+{
+  const all = [1, 2, 3, 4, 5, 6, 7, 8, 9]
+  const { p } = required({ 0: all, 1: all, 2: all }, [[0, 1]])
+  assert.deepStrictEqual(p.requiredRecords(), [], 'an open line records nothing')
 }
 
 // main.js hands every component the whole board to watch, so the house step
