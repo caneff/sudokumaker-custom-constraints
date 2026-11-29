@@ -46,52 +46,57 @@ import { readTrialVerdict } from './app-strip.mjs'
 }
 
 // openLink is the one way a script opens a link: goto on networkidle, one
-// 1500 ms settle, then the deterministic-solve clicks (unless turned off).
+// 1500 ms settle, then the finder-settings clicks (unless turned off).
 {
   const calls = []
   const page = {
     goto: async (url, opts) => { calls.push(['goto', url, opts.waitUntil]) },
     waitForTimeout: async ms => { calls.push(['wait', ms]) }
   }
-  await openLink(page, 'https://example.invalid/p', { deterministic: false })
+  assert.deepStrictEqual(await openLink(page, 'https://example.invalid/p', { pinSettings: false }), { logicSteps: null })
   assert.deepStrictEqual(calls, [['goto', 'https://example.invalid/p', 'networkidle'], ['wait', 1500]])
 }
 
-// The deterministic-solve clicks are part of every default open, and
-// solveInApp forwards `deterministic` to openLink: a stub page that answers
-// makeDeterministic's DOM calls records the path it clicked. Without these
+// The finder-settings clicks are part of every default open, and
+// solveInApp forwards `pinSettings` to openLink: a stub page that answers
+// pinFinderSettings's DOM calls records the path it clicked. Without these
 // clicks every timing would run with "Non-deterministic solve" on and no
 // test would notice (spec #953 review, C1).
 {
-  const deterministicPage = () => {
+  const settingsPage = () => {
     const calls = []
     return {
       calls,
       goto: async url => { calls.push('goto') },
       waitForTimeout: async () => {},
       // clickText/clickIcon pass the text or icon as the argument and get a
-      // click back; the toggle read passes none and gets 'off'. Anything
+      // click back; the toggle read passes none and gets 'off', the
+      // logical-steps read none and an empty list (#1026). Anything
       // else (solveOpen's board read) ends the stub's run.
       evaluate: async (fn, arg) => {
         if (typeof arg === 'string') { calls.push(arg); return true }
         if (arg === undefined && String(fn).includes('Non-deterministic')) { calls.push('toggle'); return 'off' }
+        // the logical-steps read finds the app default, nothing on
+        if (arg === undefined && String(fn).includes('LogicStepSelector')) { calls.push('logic steps'); return [] }
         throw new Error('stub: no board')
       },
       keyboard: { press: async key => { calls.push(key) } }
     }
   }
-  const clicks = ['Tools', 'CogWheel', 'Solver settings', 'Solutions finder', 'Advanced settings', 'toggle', 'Escape']
+  const clicks = ['Tools', 'CogWheel', 'Solver settings', 'Solutions finder', 'Advanced settings', 'toggle', 'logic steps', 'Escape']
 
-  const opened = deterministicPage()
-  await openLink(opened, 'https://example.invalid/p')
+  // openLink returns the logical-steps setting the run used; a probe that
+  // skips the clicks set nothing, so it has none to report.
+  const opened = settingsPage()
+  assert.deepStrictEqual(await openLink(opened, 'https://example.invalid/p'), { logicSteps: 'none' })
   assert.deepStrictEqual(opened.calls, ['goto', ...clicks])
 
-  const whole = deterministicPage()
+  const whole = settingsPage()
   await assert.rejects(solveInApp(whole, 'https://example.invalid/p'), /stub: no board/)
   assert.deepStrictEqual(whole.calls, ['goto', ...clicks])
 
-  const loose = deterministicPage()
-  await assert.rejects(solveInApp(loose, 'https://example.invalid/p', { deterministic: false }), /stub: no board/)
+  const loose = settingsPage()
+  await assert.rejects(solveInApp(loose, 'https://example.invalid/p', { pinSettings: false }), /stub: no board/)
   assert.deepStrictEqual(loose.calls, ['goto'])
 }
 
@@ -108,6 +113,9 @@ await withApp({ live: false }, async app => {
   assert.ok(r.sum > 3000, `the sum spans the whole search, got ${r.sum}`)
   assert.ok(r.unique > 0 && r.first >= 0, `both readouts read, got ${r.first}, ${r.unique}`)
   assert.match(r.version, /^v\d{4}\.\d{2}\.\d{2}-[0-9a-f]+$/)
+  // the logical-steps setting the open pinned rides on the record to
+  // app-solve.mjs's JSON line (#1026)
+  assert.strictEqual(r.logicSteps, 'none')
   assert.match(r.text, /unique solution/i)
 
   // The split form reads the readout the one-call form always has on this

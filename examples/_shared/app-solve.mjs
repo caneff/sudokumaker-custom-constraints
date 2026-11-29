@@ -28,7 +28,10 @@
 // Solutions finder -> Advanced settings), so the solver walks a fixed order and
 // the timing is repeatable. With that toggle on, the same board swings 10x-20x
 // run to run and the numbers mean nothing. The step throws if the toggle is
-// missing, so a run never silently times a non-deterministic solve.
+// missing, so a run never silently times a non-deterministic solve. In the
+// same panel it clears "Logical steps to try before brute-forcing" (the app
+// default, none) and prints that setting on the header and JSON lines; it
+// throws when the list cannot be read or cleared (#1026).
 //
 // The link must make the solver SEARCH. A finished link stores the full
 // solution, so the solver only verifies it and every code variant looks equally
@@ -85,13 +88,15 @@ const rows = await withApp({ live: false }, async app => {
 })
 
 const mode = afterLogical ? 'after-logical' : 'cold'
-console.log(`${linkFile}  (${iconName}, ${mode}, non-deterministic OFF, ${reps} reps)`)
+const logicSteps = rows.map(r => r.logicSteps).find(Boolean) ?? null
+console.log(`${linkFile}  (${iconName}, ${mode}, non-deterministic OFF, logic steps: ${logicSteps}, ${reps} reps)`)
 for (const r of rows) console.log(repLine(r))
 console.log(medianLine(rows))
 
 // One machine-readable line for time_example.py: the median of `sum` (first
 // solve + uniqueness search, the whole run that exercises `update`), the app
-// version so every printed row names the build it measured, and the rep
-// counts (solveSummary) so the driver can name a null median's timeout.
+// version and the logical-steps setting so every printed row names the build
+// and the finder setting it measured, and the rep counts (solveSummary) so the
+// driver can name a null median's timeout.
 const version = rows.map(r => r.version).find(Boolean) ?? null
-console.log('JSON: ' + JSON.stringify({ ...solveSummary(rows), version, ...loadSummary(rows, loadLog, cpus) }))
+console.log('JSON: ' + JSON.stringify({ ...solveSummary(rows), version, logicSteps, ...loadSummary(rows, loadLog, cpus) }))

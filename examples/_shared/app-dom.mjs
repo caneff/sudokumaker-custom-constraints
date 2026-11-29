@@ -82,11 +82,13 @@ export const clickIcon = (page, iconName) => page.evaluate((icon) => {
 }, iconName)
 
 // Turn OFF "Non-deterministic solve" so the solver walks a fixed order and
-// timing/results are repeatable. Path: Tools tab -> cog icon -> Solver
-// settings modal -> Solutions finder tab -> Advanced settings -> the toggle.
-// Throws if any step is missing: a silently-skipped toggle would run a
-// non-deterministic solve, and callers rely on this having actually landed.
-export async function makeDeterministic (page) {
+// timing/results are repeatable, then pin the logical-steps list on the same
+// panel (clearLogicSteps) and return its setting, 'none'. Path: Tools tab ->
+// cog icon -> Solver settings modal -> Solutions finder tab -> Advanced
+// settings -> the toggle and the list. Throws if any step is missing: a
+// silently-skipped toggle would run a non-deterministic solve, and callers
+// rely on this having actually landed.
+export async function pinFinderSettings (page) {
   await clickText(page, 'Tools')
   await page.waitForTimeout(300)
   const cog = await clickIcon(page, 'CogWheel')
@@ -108,8 +110,49 @@ export async function makeDeterministic (page) {
     return document.getElementById(label.getAttribute('for')).checked ? 'still-on' : 'off'
   })
   if (state !== 'off') throw new Error('non-deterministic toggle: ' + state)
+  const logicSteps = await clearLogicSteps(page)
   await page.keyboard.press('Escape')
   await page.waitForTimeout(300)
+  return logicSteps
+}
+
+// More passes than the finder has step types (14 in v2026.10.05), so a list
+// that keeps shrinking always clears before the cap.
+const LOGIC_STEP_PASSES = 16
+
+// Pin the solution finder's "Logical steps to try before brute-forcing" list
+// to empty, the app default and what a player gets (#1026, Chris 2026-11-29),
+// and return the setting the run used, 'none'. The list decides whether a hard
+// board finishes (docs/research/2026-11-29-app-search-vs-autostep/), so a run
+// that times it with a step on would not be comparable with any earlier row.
+// Runs on the Advanced settings panel pinFinderSettings opens. One step is
+// cleared per pass: the app's LogicStepSelector emits the list minus a step
+// computed from its last rendered list, so a second click before the re-render
+// puts the first step back. The list is read back from each item's rendered
+// `selected` class. Throws when the list is missing, has no items, or keeps a
+// step on.
+export async function clearLogicSteps (page) {
+  const stepsOn = () => page.evaluate(() => {
+    const selector = document.querySelector('.LogicStepSelector')
+    if (!selector) return 'no-selector'
+    const items = [...selector.querySelectorAll('.LogicStepItem')]
+    if (!items.length) return 'no-items'
+    return items.filter(i => i.classList.contains('selected'))
+      .map(i => i.querySelector('label span').textContent.trim())
+  })
+  let on
+  for (let pass = 0; pass < LOGIC_STEP_PASSES; pass++) {
+    on = await stepsOn()
+    if (typeof on === 'string') throw new Error('logic steps: ' + on)
+    if (!on.length) return 'none'
+    await page.evaluate(({ name }) => {
+      const item = [...document.querySelector('.LogicStepSelector').querySelectorAll('.LogicStepItem')]
+        .find(i => i.querySelector('label span').textContent.trim() === name)
+      item.querySelector('label.clickable').click()
+    }, { name: on[0] })
+    await page.waitForTimeout(200)
+  }
+  throw new Error('logic steps: still on after clearing: ' + on.join(', '))
 }
 
 // Open the on-screen digit pad and reselect "Given digits" as the active
