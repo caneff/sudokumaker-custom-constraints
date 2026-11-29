@@ -476,3 +476,15 @@ Two-row rule: NO SHIP on the shipped board, The Greatest Line and Dorlir's
 Line; eight columns has no time. Scattered groups ship by Chris's ruling
 (2026-11-29). The filtered-support cache alone reads 1.00 on every row
 (`OPTIMIZATION_LOG.md`).
+
+### The shipped board swap (#1037)
+
+`just time greatest-line` on the new board (seed 3072), run 2026-11-29 from
+`implement-1037` with no candidate, 3 reps, non-deterministic solve off. Rows
+before this one were timed on the old board and are not comparable
+(`OPTIMIZATION_LOG.md`).
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line | 31200ms | — | — | BASELINE |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line after-logical | 24400ms | — | — | BASELINE |
