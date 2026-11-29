@@ -11,7 +11,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "_shared"))
 sys.path.insert(0, str(HERE))
 
-from build_fixtures import FIXTURES, board_of, build, link_path
+from build_fixtures import FIXTURES, board_of, build, edge_id, link_path
 from line_model import rows_of, unique_solution
 from sudoku_kit.link_codec import decode_puzzle
 
@@ -44,6 +44,19 @@ def test_a_wrong_dot_breaks_uniqueness():
     assert board.dots
     solution = unique_solution(board.lines, board.givens, regions=board.regions)
     assert solution is None, "Olive Garden is unique without its dot"
+
+
+def test_olive_gardens_dot_is_the_apps_ratio_edge():
+    # The app reads edge id e on a 9-wide board as the point
+    # (x, y) = (e % 9, e // 18 + 0.5) when e % 18 < 9, else
+    # (e % 9 + 0.5, e // 18 + 1), and a dot there touches the two cells
+    # either side of it. The dot between R5C3 and R5C4 sits at (3, 4.5):
+    # e = 4 * 18 + 3 = 75. The pair R1C1 over R2C1 meets at (0.5, 1): e = 9.
+    (olive,) = [f for f in FIXTURES if f.slug == "olive-garden"]
+    puzzle = decode_puzzle(link_path(olive).read_text().strip())["puzzle"]
+    (dots,) = [c for c in puzzle["constraints"] if c["type"] == 201]
+    assert dots["clues"] == [{"edge": 75, "value": 2}]
+    assert edge_id((0, 0), (1, 0)) == 9
 
 
 def test_committed_links_are_the_builders():
