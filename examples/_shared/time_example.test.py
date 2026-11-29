@@ -96,10 +96,11 @@ def _git_commit_all(example_dir):
     )
 
 
-def _point_origin_at_head(repo_dir):
+def _point_origin_at_head(repo_dir, symbolic=True):
     """Give a fixture repo the default-branch ref a real clone has:
-    origin/main at the current HEAD, and origin/HEAD naming it. Commits made
-    after this call are the branch's own, past the base revision."""
+    origin/main at the current HEAD, and origin/HEAD naming it (left out when
+    symbolic is False: a remote added by hand has none). Commits made after
+    this call are the branch's own, past the base revision."""
     head = subprocess.run(
         ["git", "rev-parse", "HEAD"],
         cwd=repo_dir,
@@ -112,6 +113,8 @@ def _point_origin_at_head(repo_dir):
         cwd=repo_dir,
         check=True,
     )
+    if not symbolic:
+        return
     subprocess.run(
         [
             "git",
@@ -833,6 +836,74 @@ if __name__ == "__main__":
             else:
                 raise AssertionError("a link with no baseline must be refused")
         assert not calls, "a refused run must not time anything"
+
+    # A clone whose remote was added by hand has origin/main and no
+    # origin/HEAD: the merge base is taken against origin/main instead.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "no-origin-head"
+        _make_widget_example(
+            example_dir, "console.log('base')\n", "function update(){return 1}\n"
+        )
+        _point_origin_at_head(example_dir, symbolic=False)
+        (example_dir / "main.js").write_text("console.log('branch')\n")
+        _git_commit_all(example_dir)
+        assert (
+            resolve_backend_file(example_dir, base_doc_of(example_dir), "Widget Lines")
+            == example_dir / "main.js"
+        ), "origin/main stands in for a missing origin/HEAD"
+
+    # With no default-branch ref at all, the refusal says which commits it
+    # read and why no merge base was among them, rather than blaming a
+    # regenerated link alone.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "no-origin"
+        _make_widget_example(
+            example_dir, "console.log('base')\n", "function update(){return 1}\n"
+        )
+        (example_dir / "main.js").write_text("console.log('branch')\n")
+        _git_commit_all(example_dir)
+        try:
+            resolve_backend_file(example_dir, base_doc_of(example_dir), "Widget Lines")
+            raise AssertionError("expected a no-backend-match failure")
+        except ValueError as e:
+            assert (
+                "at HEAD (no origin/HEAD or origin/main to take a merge base with)"
+                in str(e)
+            ), str(e)
+
+    # A repo with no commit has no HEAD to read a backend at: refused by name.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "no-commit"
+        example_dir.mkdir()
+        (example_dir / "main.js").write_text("console.log('x')\n")
+        subprocess.run(["git", "init", "-q"], cwd=example_dir, check=True)
+        shipped = _widget_doc(
+            minify_js("console.log('x')\n"), minify_js("function update(){}\n")
+        )
+        try:
+            resolve_backend_file(example_dir, shipped, "Widget Lines")
+            raise AssertionError("expected a HEAD-is-not-a-commit failure")
+        except ValueError as e:
+            assert "HEAD is not a commit" in str(e), str(e)
+
+    # HEAD is read before the merge base: when each holds a different file
+    # that built the link's backend, HEAD's wins.
+    with tempfile.TemporaryDirectory() as tmp:
+        example_dir = pathlib.Path(tmp) / "head-first"
+        _make_widget_example(
+            example_dir,
+            "console.log('shipped')\n",
+            "function update(){return 1}\n",
+            extra_files={"main-global.js": "console.log('global')\n"},
+        )
+        _point_origin_at_head(example_dir)
+        (example_dir / "main.js").write_text("console.log('moved on')\n")
+        (example_dir / "main-global.js").write_text("console.log('shipped')\n")
+        _git_commit_all(example_dir)
+        assert (
+            resolve_backend_file(example_dir, base_doc_of(example_dir), "Widget Lines")
+            == example_dir / "main-global.js"
+        ), "HEAD's match must win over the merge base's"
 
     # ring_clues reaches the driver, and board= names the row's board label
     with tempfile.TemporaryDirectory() as tmp:

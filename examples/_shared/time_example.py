@@ -162,16 +162,36 @@ def _rev_tree(toplevel, sha):
     return tmp
 
 
+# The default-branch refs a merge base is taken against, in order: the
+# remote's own HEAD, then main for a clone whose remote was added by hand and
+# so never got an origin/HEAD.
+BASE_REFS = ("origin/HEAD", "origin/main")
+
+
 def baseline_revisions(toplevel):
     """The commits a committed link may have been built at, in the order
-    resolve_backend_file tries them: HEAD, then the merge base of HEAD with
-    the default branch (origin/HEAD) when that is a different commit. The
-    merge base is what lets a branch that commits a backend edit be timed
-    (#1033): its link still carries the base's backend, which HEAD no longer
-    holds. A repo with no origin/HEAD has only HEAD."""
-    head = _git(toplevel, "rev-parse", "HEAD")
-    base = _git(toplevel, "merge-base", "HEAD", "origin/HEAD")
-    return [head] + ([base] if base and base != head else [])
+    resolve_backend_file tries them, as (label, sha) pairs, and the reason
+    no merge base was taken (None when one was, or when HEAD is the base).
+    HEAD first, then the merge base of HEAD with the first of BASE_REFS that
+    exists. The merge base is what lets a branch that commits a backend edit
+    be timed (#1033): its link still carries the base's backend, which HEAD
+    no longer holds. Raises when HEAD itself is not a commit."""
+    head = _git(toplevel, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if head is None:
+        raise ValueError(
+            f"{toplevel}: HEAD is not a commit; commit the example before timing it"
+        )
+    revisions = [("HEAD", head)]
+    for ref in BASE_REFS:
+        if _git(toplevel, "rev-parse", "--verify", "--quiet", ref) is None:
+            continue
+        base = _git(toplevel, "merge-base", "HEAD", ref)
+        if base is None:
+            return revisions, f"HEAD has no merge base with {ref} (a shallow clone?)"
+        if base != head:
+            revisions.append((f"the merge base with {ref}", base))
+        return revisions, None
+    return revisions, f"no {' or '.join(BASE_REFS)} to take a merge base with"
 
 
 def rev_path(path, sha):
@@ -212,8 +232,8 @@ def resolve_backend_file(example_dir, base_doc, constraint_name):
     ]
     if not candidates:
         return None
-    revisions = baseline_revisions(str(_toplevel(example_dir.resolve())))
-    for sha in revisions:
+    revisions, no_base = baseline_revisions(str(_toplevel(example_dir.resolve())))
+    for _label, sha in revisions:
         at_rev = [(f, rev_path(f, sha)) for f in candidates]
         matches = [
             f for f, r in at_rev if r.is_file() and minify_file(r) == committed_backend
@@ -229,7 +249,7 @@ def resolve_backend_file(example_dir, base_doc, constraint_name):
     # A candidate that exists only in the working tree cannot have built a
     # committed link, so it is not a match -- but it is worth naming when
     # nothing matches, because "I added this file" is the likely reason.
-    uncommitted = [f for f in candidates if not rev_path(f, revisions[0]).is_file()]
+    uncommitted = [f for f in candidates if not rev_path(f, revisions[0][1]).is_file()]
     # The usual cause is not a missing backend file at all: it is a
     # PUZZLE_LINK.txt that has been rebuilt against edited code and not
     # committed. Its backend is then the new one while every candidate here
@@ -237,7 +257,9 @@ def resolve_backend_file(example_dir, base_doc, constraint_name):
     # is no baseline left to time against, because the link that was the
     # baseline is gone. Say that first; a builder who has just regenerated a
     # link would otherwise go looking at the wrong files.
-    where = "HEAD" if len(revisions) == 1 else "HEAD or the merge base with origin/HEAD"
+    where = " or ".join(label for label, _sha in revisions)
+    if no_base:
+        where += f" ({no_base})"
     note = (
         f" at {where}; the likeliest cause is an uncommitted {example_dir.name}"
         f"/PUZZLE_LINK*.txt rebuilt against edited code -- the baseline it "
