@@ -1,6 +1,9 @@
-# generate.py's two modes. The default mode still makes today's gen.json board
-# (seed 173) from the real board maker. Band mode, with a stubbed counter,
-# keeps exactly the boards whose branch points fall in the band, edges
+# generate.py's two modes. Band mode rebuilds gen.json's board (seed 3072, the
+# flags gen.json's "rebuild" names) from the real board maker, with a stub
+# counter that answers in band; the real count, 38 281 branch points, takes
+# 56 s and is recorded in docs/research/2026-11-29-greatest-line-30s-hunt/README.md.
+# The default mode still makes a logic-finishing board from seed 173, without
+# comparing it to gen.json. Band mode, with a stubbed counter, keeps exactly the boards whose branch points fall in the band, edges
 # included, writes them to --out only, and refuses to run without one.
 
 import contextlib
@@ -61,20 +64,54 @@ def run(argv, **collaborators):
     return out.getvalue()
 
 
-# Default mode: the real maker, seed 173, one seed: gen.json's board, byte for
-# byte, and gen.json is where --out points when it is not given.
+# Default mode: the real maker, seed 173, one seed: a board logic finishes, and
+# gen.json is where --out points when it is not given.
 assert parse_args([]).out == GEN
 with tempfile.TemporaryDirectory() as tmp:
-    out = pathlib.Path(tmp) / "gen.json"
+    out = pathlib.Path(tmp) / "board.json"
     shown = run(
         ["--seed", "173", "--seeds", "1", "--out", str(out)],
         logic=LogicAlwaysFinishes(),
     )
-    assert out.read_text() == GEN.read_text(), (
-        "the default mode no longer makes gen.json's board"
-    )
+    board = json.loads(out.read_text())
+    assert board["seed"] == 173 and len(board["clues"]) > 0, board
     assert "seed 173:" in shown and "logic finishes" in shown, shown
-print("default mode: seed 173 reproduces gen.json")
+print("default mode: seed 173 yields a board logic finishes")
+
+
+class AlwaysInBand:
+    def count(self, lines, givens):
+        return {"branchPoints": 38281, "solutions": 1, "capped": False}
+
+
+# gen.json rebuilds from its seed and the flags it records: the real maker,
+# band mode, a stub counter that keeps the board.
+gen = json.loads(GEN.read_text())
+rebuild = gen.pop("rebuild")
+assert rebuild["mode"] == "band" and rebuild["band"] == [20000, 80000]
+with tempfile.TemporaryDirectory() as tmp:
+    out = pathlib.Path(tmp) / "band.json"
+    run(
+        [
+            "--keep",
+            "band",
+            "--band",
+            *map(str, rebuild["band"]),
+            "--seed",
+            str(rebuild["seed"]),
+            "--seeds",
+            "1",
+            "--lines",
+            str(rebuild["lines"]),
+            "--out",
+            str(out),
+        ],
+        counter=AlwaysInBand(),
+    )
+    (made,) = json.loads(out.read_text())["candidates"]
+    del made["branchPoints"]
+    assert made == gen, "gen.json no longer rebuilds from its seed and flags"
+print("band mode: seed 3072 rebuilds gen.json's board")
 
 # band_verdict: both edges are in; capped is above whatever the count says.
 assert band_verdict({"branchPoints": 49, "capped": False}, 50, 400) == "below"
