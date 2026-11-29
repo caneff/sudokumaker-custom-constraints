@@ -9,6 +9,7 @@ unit(
         "scattered-groups.test.mjs",
         "greatest-line.test.mjs",
         "update-strength.test.mjs",
+        "support-cache.test.mjs",
         "soundness-harness.mjs",
     ],
 )
