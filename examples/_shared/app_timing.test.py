@@ -305,3 +305,88 @@ if __name__ == "__main__":
     for row, _verdict, _ratio in rows:
         assert row.endswith("| PASS (BUSY load 27.7 > 16) |"), row
     assert "| x after-logical |" in rows[1][0]
+
+    # A refuted board (the app's "Puzzle is impossible" / "This puzzle is
+    # broken", no "took") is a verdict with no time, not a timeout. The link's
+    # median stays None and `refuted` says why; the row names the verdict.
+    refuted_rep = {
+        "median": None,
+        "version": "v1",
+        "repsRun": 1,
+        "repsTimedOut": 0,
+        "repsRefuted": 1,
+    }
+    with fake_solve({B: [(None, {"repsRefuted": 1})] * R}):
+        base, _ = app_timing.run_app_solve(B)
+    assert (
+        base["median"] is None and base["refuted"] is True and base["repsTimedOut"] == 0
+    )
+    # a refuted link needs the app version like any finished link
+    try:
+        app_timing.combine_reps(B, [{**refuted_rep, "version": None}] * R)
+    except RuntimeError as e:
+        assert "could not read the app version" in str(e), e
+    else:
+        raise AssertionError("a refuted rep with no version must raise")
+    # reps that disagree (some refuted, some timed or timed out) raise, naming
+    # the counts, so neither the timeouts nor a time hide behind the verdict
+    timed_rep = {**refuted_rep, "repsRefuted": 0, "median": 50}
+    timeout_rep = {**timed_rep, "median": None}
+    for reps, counts in (
+        ([refuted_rep, timed_rep], "1 refuted, 1 timed, 0 timed out"),
+        ([refuted_rep, timeout_rep, timeout_rep], "1 refuted, 0 timed, 2 timed out"),
+    ):
+        try:
+            app_timing.combine_reps(B, reps)
+        except RuntimeError as e:
+            assert str(e) == f"app-solve.mjs: {B}: reps disagree: {counts}", e
+        else:
+            raise AssertionError("disagreeing reps must raise")
+    # a later refuted rep with no version fails the link, not only the first
+    try:
+        app_timing.combine_reps(B, [refuted_rep, {**refuted_rep, "version": None}])
+    except RuntimeError as e:
+        assert "could not read the app version" in str(e), e
+    else:
+        raise AssertionError("a later refuted rep with no version must raise")
+    # a candidate that refutes a board the baseline solved dropped its solution:
+    # FAIL with an infinite ratio, never a pass and never a SHIP
+    row, verdict, ratio = build_row("d", "v1", "b", 1000, app_timing.REFUTED)
+    assert (verdict, ratio) == ("FAIL", float("inf"))
+    assert row == "| d | v1 | b | 1000ms | refuted (no time) | — | FAIL |"
+    assert ship_verdict([ratio, 0.5]) == "NO SHIP"
+    # both refuted: nothing timed. The baseline refuting what the candidate
+    # then solves is a regression too
+    row, verdict, ratio = build_row(
+        "d", "v1", "b", app_timing.REFUTED, app_timing.REFUTED
+    )
+    assert (verdict, ratio) == ("NO TIME", None)
+    assert row == "| d | v1 | b | refuted (no time) | refuted (no time) | — | NO TIME |"
+    assert build_row("d", "v1", "b", app_timing.REFUTED, 500)[1:] == (
+        "FAIL",
+        float("inf"),
+    )
+    # baseline-only row of a refuted board
+    assert (
+        build_row("d", "v1", "b", app_timing.REFUTED)[0]
+        == "| d | v1 | b | refuted (no time) | — | — | BASELINE |"
+    )
+    # time-link's row reads the same
+    assert (
+        app_timing.build_link_row("d", "v1", "b", app_timing.REFUTED, None, "")
+        == "| d | v1 | b | refuted (no time) | — | — | — |"
+    )
+    assert (
+        app_timing.build_link_row("d", "v1", "b", 1000, app_timing.REFUTED, "")
+        == "| d | v1 | b | 1000ms | refuted (no time) | — | — |"
+    )
+    # time_modes hands a refuted link's cell to the row builder, both modes
+    with fake_solve({B: [(None, {"repsRefuted": 1})] * (2 * R)}):
+        rows = app_timing.time_modes(
+            B, None, False, ("x", "x after-logical"), functools.partial(build_row, "d")
+        )
+    assert [r[1] for r in rows] == ["BASELINE", "BASELINE"]
+    assert (
+        rows[0][0]
+        == "| d | v2026.08.14-d47fc4b | x | refuted (no time) | — | — | BASELINE |"
+    )
