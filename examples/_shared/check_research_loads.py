@@ -31,6 +31,8 @@ RESEARCH_INSPECTORS = frozenset(
         "examples/_shared/check_research_loads.py",
         "examples/_shared/check_research_loads.test.py",
         "examples/_shared/gate.test.py",
+        "examples/_shared/lint_shell.py",
+        "examples/_shared/lint_shell.test.py",
     }
 )
 

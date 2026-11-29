@@ -40,7 +40,7 @@ esac
 """
 )
 
-TOOLS = ("node", "npx", "uv", "uvx", "pants")
+TOOLS = ("node", "npx", "uv", "uvx", "python3", "pants")
 
 # The two root targets tests/pants_prelude.py puts under every wired suite, as
 # a scratch tree's root BUILD file declares them.
@@ -187,7 +187,7 @@ def run_logged(
     pants_status="",
     env=None,
 ):
-    """Run `argv` from `root` with node, npx, uv, uvx and pants replaced by
+    """Run `argv` from `root` with node, npx, uv, uvx, python3 and pants replaced by
     stubs that log their argv and exit 0, except the names in `real`; a name in
     `absent` is on the PATH neither as a stub nor for real. The Pants stub
     answers "what does the diff affect" with the addresses in `changed`, and

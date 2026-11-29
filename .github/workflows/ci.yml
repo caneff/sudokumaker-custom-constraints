@@ -47,6 +47,12 @@ jobs:
         if: matrix.recipe == 'check' || matrix.recipe == 'narrowed'
         run: npx playwright install --with-deps chromium
 
+      # shellcheck is installed, never downloaded by a check (#1001);
+      # ubuntu-latest ships it. Print the version so a runner image change
+      # shows in the log.
+      - name: shellcheck version
+        run: shellcheck --version
+
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:

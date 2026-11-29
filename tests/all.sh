@@ -125,12 +125,14 @@ run_file() { # <group> <file>: prints the suite that runs a test file
 suites() {
   local f dir
   # Lint: StandardJS on the Node code, ruff (check + format check) on the
-  # Python, and uv.lock still matching pyproject.toml. The verbatim original/
-  # snippets are excluded by package.json's standard.ignore.
+  # Python, shellcheck at error severity on the tracked `.sh` files (#1001; a
+  # missing shellcheck fails), and uv.lock still matching pyproject.toml. The
+  # verbatim original/ snippets are excluded by package.json's standard.ignore.
   printf 'lint\talways\t%s\n' \
     "npx standard" \
     "uvx ruff check examples" "uvx ruff format --check examples" \
-    "uv lock --check"
+    "uv lock --check" \
+    "python3 examples/_shared/lint_shell.py"
   for f in examples/_shared/*.test.mjs examples/_shared/*.test.py; do
     run_file test "$f"
   done
