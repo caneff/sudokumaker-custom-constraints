@@ -256,3 +256,51 @@ timeout); its candidate link, timed alone with `just time-link`, solved:
 Olive Garden, whose 9-cell line the cutoff also changes, stays DNF → DNF:
 its candidate link refused alone under `just time-link`. Details in
 `OPTIMIZATION_LOG.md`.
+
+### Grouped count (#1014)
+
+`just time greatest-line [--board timing-fixture-<board>.txt]`, run
+2026-11-29 from a worktree of `main` with the candidate uncommitted (this
+branch changes `main.js`, which the driver matches against the committed
+link's backend), 3 reps, non-deterministic solve off, no busy-load warning:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line | 600ms | 1000ms | 1.67 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) | 300ms | 400ms | 1.33 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-greatest-line.txt) after-logical | 0ms | 0ms | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) | 100ms | 200ms | 2.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 0ms | 100ms | ∞ | FAIL |
+
+two-row rule: NO SHIP on each of the three (the shipped board, The Greatest
+Line, Dorlir's Line). Quartet and Olive Garden have DNF baselines on record
+(above), so each candidate link was timed alone with `just time-link`; both
+refused:
+
+```
+time-link: app-solve.mjs: .scratch/links/A-timing-fixture-quartet.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+time-link: app-solve.mjs: .scratch/links/A-timing-fixture-olive-garden.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
+```
+
+Eight columns: PENDING (the rerun on the #1020 driver).
+
+Whether the grouped count ships is Chris's call (#1014, decision 1).
+
+**With and without the #1007 house step** (#1014, decision 6). The candidate
+(a) against the same code with the house step removed (b), `just time-link
+<a> <b>`, interleaved, the same day:
+
+| date | app | board | a | b | b/a | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c | A-PUZZLE_LINK.txt (a) vs B-PUZZLE_LINK.txt (b) cold | 1000ms | 1000ms | 1.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-PUZZLE_LINK.txt (a) vs B-PUZZLE_LINK.txt (b) after-logical | 0ms | 0ms | — | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-greatest-line.txt (a) vs B-timing-fixture-greatest-line.txt (b) cold | 500ms | 4500ms | 9.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-greatest-line.txt (a) vs B-timing-fixture-greatest-line.txt (b) after-logical | 100ms | 0ms | 0.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-dorlirs-line.txt (a) vs B-timing-fixture-dorlirs-line.txt (b) cold | 300ms | 300ms | 1.00 | — |
+| 2026-11-29 | v2026.10.05-a3aef4c | A-timing-fixture-dorlirs-line.txt (a) vs B-timing-fixture-dorlirs-line.txt (b) after-logical | 100ms | 100ms | 1.00 | — |
+
+Beside the grouped count, the house step still cuts The Greatest Line's cold
+solve ninefold and costs nothing measurable on the other two; Quartet, Olive
+Garden and eight columns refused on both sides (the pair's first link, a,
+refused first; the refusals are in `OPTIMIZATION_LOG.md`).
