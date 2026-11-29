@@ -9,9 +9,47 @@ G > (largest other cell + second-largest other cell) for the line's greatest
 cell G. On a line of 3 or more cells "exactly one" follows from that, so the
 component checks nothing else. Spec: #1002.
 
-This example has no board of its own yet (`boardless = true` in
-`example.toml`, `docs/example-layout.md`): the shipped board and the LMD
-timing fixtures are later tickets of #1002.
+The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
+
+https://sudokumaker.app/p/zkPpbQWBHH
+
+`PUZZLE_LINK.txt` holds the full link that short link was minted from; the
+LMD timing fixtures are a later ticket of #1002.
+
+## The board
+
+`generate.py` makes it, in three steps per seed:
+
+1. A random solved grid (`carve.make_grid`), then up to 12 lines grown on it:
+   3 to 6 cells, each step a king move, no cell on two lines, no line crossing
+   another's diagonal step or touching itself out of order, and the grid's
+   digits keeping the rule on each.
+2. Givens carved to CP-SAT minimality (`line_model.py`): removed one at a
+   time, in a random order, while the board stays unique.
+3. The board counts only if the app's logical solver finishes it:
+   `examples/_shared/bundle-logic.mjs` runs the solver bundle's single steps to
+   a fixpoint in Node, every step type on and the worker verbose, as the app's
+   own AutoStep does.
+
+Seeds run until the time budget (600 s by default) ends, and the board with the
+fewest givens is written to `gen.json`. The shipped run tried seeds 1 to 354:
+23 boards passed step 3, and seed 173 had the fewest givens, 14. At 16 lines no
+board of 34 passed: denser lines carve to fewer givens, which logic cannot
+finish.
+
+`build_link.py` encodes `gen.json` as a `"sudoku"` document (the app gives
+rows, columns and boxes itself), with one drawn group per line for the
+Greatest Line constraint and the same lines drawn as olive cosmetic lines
+(thickness 0.3, the thermometer's; colour `#808000a0`), since a drawn group
+shows nothing. It proves the board unique with CP-SAT before it writes.
+
+**Proof and logic, recorded 2026-11-28.** `build_link.test.py`: unique under
+CP-SAT, none of the 14 givens removable, and plain sudoku alone not unique.
+`end-to-end.test.mjs`: the link's one solution is `gen.json`'s, and the
+solver bundle's logical solve finishes it. The app itself, the recorded
+sudokumaker.app (HAR replay, v2026.10.05), opened the link showing 14 givens;
+its logical solver (AutoStep, default settings) filled all 81 cells, matching
+`gen.json`.
 
 ## The component
 
@@ -44,6 +82,15 @@ range comes from `helpers.digits`.
 | `soundness-harness.mjs` | The soundness fuzz: bare lines, lines crossing boxes, lines inside one house, lengths 3 to past the threshold, digit ranges 1-9, 1-6, 0-8, 1-16 and 1-29. Also exact support against brute force on short lines, and `validate`/`update` agreement on filled lines. |
 | `update-strength.test.mjs` | The never-weaker fuzz against `.golden/GreatestLineComponent.floor.js`, the first version frozen. |
 | `OPTIMIZATION_LOG.md` | Every speed attempt, and the threshold measurement. |
+| `main.js` | Registers one component per drawn group. |
+| `line_model.py` | The rule as a CP-SAT model: the rule's one home on the Python side. |
+| `line_model.test.py` | The model against hand-built legal and rule-breaking lines, and a random sweep against the rule stated from the rules text. |
+| `generate.py` | The board generator (above); writes `gen.json`. |
+| `gen.json` | The shipped board: seed, solution, lines, given cells. |
+| `build_link.py` | Builds `PUZZLE_LINK.txt` from `gen.json`; `--component` swaps a candidate in for `just time`. |
+| `build_link.test.py` | The layout, the uniqueness and minimality proof, and the link against the builder (code drift). |
+| `end-to-end.test.mjs` | The committed link through the real bundle: its one solution, the logical solve, and rule-breaking grids rejected. |
+| `PUZZLE_LINK.txt` | The shipped board's full link. |
 
 ## Run
 
@@ -51,4 +98,9 @@ range comes from `helpers.digits`.
 node examples/greatest-line/greatest-line.test.mjs
 node examples/greatest-line/soundness-harness.mjs
 node examples/greatest-line/update-strength.test.mjs
+node examples/greatest-line/end-to-end.test.mjs
+uv run examples/greatest-line/line_model.test.py
+uv run examples/greatest-line/build_link.test.py
+uv run examples/greatest-line/generate.py [--seed N] [--budget S] [--lines K]
+uv run examples/greatest-line/build_link.py
 ```

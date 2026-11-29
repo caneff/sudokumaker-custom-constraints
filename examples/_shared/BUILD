@@ -192,10 +192,12 @@ suite(
     ],
 )
 
-# Solves two shipped boards in the app's bundle, which it reads by path.
+# Solves two shipped boards in the app's bundle, which it reads by path, and
+# starts bundle-logic.mjs as a subprocess.
 suite(
     "bundle-solve.test.mjs",
     needs=[
+        "./bundle-logic.mjs:js",
         "examples/house-gac/base/PUZZLE_LINK.txt:../data",
         "examples/numbered-rooms/PUZZLE_LINK_clued.txt:data",
     ],
