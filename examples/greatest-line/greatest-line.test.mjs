@@ -114,19 +114,69 @@ function houseWitness (m, cand) {
 
 // main.js hands every component the whole board to watch, so the house step
 // reruns when a cell off the line changes: the line is the component's cells,
-// and its affected cells are every cell of the board.
+// and its affected cells are every cell of the board. After the lines comes
+// one board-level component, the grouped count, with every line and the
+// board's width.
 {
   const registered = []
   const puzzle = { width: 9, height: 9, addConstraintComponent: c => registered.push(c) }
   const groups = [{ cells: [0, 1, 2] }, { cells: [40, 41, 49, 50] }]
   const helpers = { naming: { getCageName: (kind, cells) => `${kind} ${cells[0]}` } }
   runBackend(assembleSource(join(HERE, 'main.js')), { puzzle, helpers, input: { groups } })
-  assert.strictEqual(registered.length, 2, 'one component per group')
+  assert.strictEqual(registered.length, 3, 'one component per group, then the grouped count')
   const board = Array.from({ length: 81 }, (_, i) => i)
-  registered.forEach(({ args: [, line, watch] }, i) => {
+  registered.slice(0, 2).forEach(({ args: [, line, watch] }, i) => {
     assert.deepStrictEqual(line, groups[i].cells, `group ${i}: its cells are the line`)
     assert.deepStrictEqual([...mod.getAffectedCells(line, watch)].sort((a, b) => a - b), board, `group ${i}: watches the whole board`)
   })
+  const { args: [name, lines, watch, width] } = registered[2]
+  assert.strictEqual(name, 'Greatest Line', 'the grouped count carries the constraint\'s name')
+  assert.deepStrictEqual(lines, groups.map(g => g.cells), 'the grouped count gets every line')
+  assert.deepStrictEqual([...mod.getAffectedCells(lines, watch, width)].sort((a, b) => a - b), board, 'the grouped count watches the whole board')
+  assert.strictEqual(width, 9, 'the grouped count gets the board width')
+}
+
+// The grouped count (#1014) on a 9x9 mock with rows, columns and boxes.
+const ROWS = Array.from({ length: 9 }, (_, r) => Array.from({ length: 9 }, (_, c) => r * 9 + c))
+const COLS = Array.from({ length: 9 }, (_, c) => Array.from({ length: 9 }, (_, r) => r * 9 + c))
+const BOXES = Array.from({ length: 9 }, (_, b) => Array.from({ length: 9 }, (_, i) => (Math.floor(b / 3) * 3 + Math.floor(i / 3)) * 9 + (b % 3) * 3 + (i % 3)))
+const BOARD = Array.from({ length: 81 }, (_, i) => i)
+function grouped (m, lines, cand = {}, truth = {}) {
+  const t = {}
+  for (const c of BOARD) t[c] = truth[c] ?? 1
+  const p = makePuzzle(t, c => cand[c] ?? [1, 2, 3, 4, 5, 6, 7, 8, 9], { houses: [...ROWS, ...COLS, ...BOXES] })
+  const inst = construct(m, 'Greatest Line', lines, BOARD, 9)
+  fixpoint(m, inst, p)
+  return p
+}
+// Eight columns: four-cell lines in columns 1, 3, 5, 7 on rows 1-4 and columns
+// 2, 4, 6, 8 on rows 2-5 (1-based). A line's cells in a column differ, so two
+// non-G cells of 4 or more sum to 9 at least and G cannot beat them: each line
+// holds at most 2 digits of 4 or more. Rows 1-5 need 30 such digits, and the
+// 8 lines (16) plus the 13 cells on no line hold 29.
+const EIGHT = Array.from({ length: 8 }, (_, c) => Array.from({ length: 4 }, (_, i) => (i + (c % 2)) * 9 + c))
+{
+  const p = grouped(mod, EIGHT)
+  assert.strictEqual(p.stopMessage(), 'rows 1-5 need 30 digits of 4 or more; the lines and free cells can hold at most 29', 'eight columns is refuted')
+}
+// The equality case. The same lines with column 8's moved to rows 6-9: rows
+// 1-4 still need 24 digits of 4 or more, and the 7 lines left there supply 14
+// (7 x 2) and their 11 free cells 11, 25 in all, one spare. Pin one free cell
+// of row 1 to 1-3 and the spare is gone: every other free cell of rows 1-4
+// must hold 4 or more, and each line must put 2 digits of 4 or more there.
+{
+  const lines = [...EIGHT.slice(0, 7), [45, 54, 63, 72].map(c => c + 7)]
+  const p = grouped(mod, lines, { 8: [1, 2, 3] })
+  assert.strictEqual(p.stopMessage(), null, 'the board stands')
+  for (const c of [7, 17, 26, 35]) {
+    assert.deepStrictEqual([...p._cand.get(c)].sort((a, b) => a - b), [4, 5, 6, 7, 8, 9], `free cell ${c} must hold 4 or more`)
+  }
+  // Column 1's line (rows 1-4, cells 0, 9, 18, 27) must hold 2 digits of 4
+  // or more. With cells 0 and 9 at 1-3, cells 18 and 27 are those two.
+  const q = grouped(mod, lines, { 8: [1, 2, 3], 0: [1, 2, 3], 9: [1, 2, 3] })
+  for (const c of [18, 27]) {
+    assert.deepStrictEqual([...q._cand.get(c)].sort((a, b) => a - b), [4, 5, 6, 7, 8, 9], `line cell ${c} must hold 4 or more`)
+  }
 }
 
 console.log('PASS')
