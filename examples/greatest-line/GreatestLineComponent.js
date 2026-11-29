@@ -77,7 +77,9 @@ function removal (puzzle, mask, cell) {
 // positions. Asked pairwise from `update`, where every house is registered
 // (gotcha 6), and latched: it is geometry, fixed once `update` first runs. The
 // solver can retire a filled house for the rest of a branch, which can only
-// weaken a latched answer, never make a removal unsound.
+// weaken a latched answer, never make a removal unsound. The masks are
+// 32-bit, so a caller builds them only for a line within the enumeration
+// cutoff (`enumerateMaxCells`), never for one of 32 cells or more (#1024).
 function seenMasks (instance, puzzle) {
   if (instance.sees) return instance.sees
   const { line } = instance
