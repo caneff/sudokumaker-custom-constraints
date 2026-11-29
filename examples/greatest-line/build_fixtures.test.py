@@ -11,8 +11,18 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "_shared"))
 sys.path.insert(0, str(HERE))
 
-from build_fixtures import FIXTURES, board_of, build, edge_id, link_path
-from line_model import rows_of, unique_solution
+from build_fixtures import (
+    EIGHT_COLUMNS_LINES,
+    FIXTURES,
+    board_of,
+    build,
+    build_eight_columns,
+    edge_id,
+    eight_columns_path,
+    link_path,
+)
+from line_model import build_model, rows_of, unique_solution
+from ortools.sat.python import cp_model
 from sudoku_kit.link_codec import decode_puzzle
 
 # The setter and LMD id each fixture credits, from the ticket's table.
@@ -68,6 +78,26 @@ def test_committed_links_are_the_builders():
         assert comment.startswith("Normal sudoku rules apply."), comment
         setter, lmd = CREDITS[f.slug]
         assert setter in comment and lmd in comment, comment
+
+
+def test_eight_columns_is_chriss_board_and_has_no_solution():
+    # The lines of https://sudokumaker.app/p/qHHjcNFR6w, decoded 2026-11-28,
+    # as cell ids: no givens, and CP-SAT finds no filling at all.
+    groups = [[r * 9 + c for r, c in line] for line in EIGHT_COLUMNS_LINES]
+    assert sorted(groups) == sorted(
+        [[c + 9 * r for r in range(c % 2, c % 2 + 4)] for c in range(8)]
+    )
+    assert groups[0] == [0, 9, 18, 27] and groups[1] == [10, 19, 28, 37]
+    model, _ = build_model(EIGHT_COLUMNS_LINES, {})
+    solver = cp_model.CpSolver()
+    solver.parameters.max_time_in_seconds = 60
+    solver.parameters.num_workers = 1
+    assert solver.Solve(model) == cp_model.INFEASIBLE
+    puzzle = decode_puzzle(eight_columns_path().read_text().strip())["puzzle"]
+    assert all(cell == {} for cell in puzzle["cells"]), "a fixture cell is entered"
+    assert eight_columns_path().read_text().strip() == build_eight_columns(), (
+        f"{eight_columns_path().name} is stale: rebuild it"
+    )
 
 
 if __name__ == "__main__":
