@@ -317,11 +317,6 @@ export function makePuzzleApi (getSet, { houses = [] } = {}) {
     },
     // Whether every two cells of the list share a declared house.
     getCellsSeeEachOther: cs => cs.every((a, i) => cs.every((b, j) => j <= i || houseSets.some(h => h.has(a) && h.has(b)))),
-    // The search node's SolverState, for its one read a component makes: the
-    // registered houses, each declared house as a HouseComponent of
-    // { name, cellIds } (bundle.claude.js:8790; reachable as `puzzle.state`,
-    // not documented, docs/research/bundle-api-reference.md).
-    state: { getHouseComponents: () => new Set(houses.map((h, i) => ({ name: `house ${i + 1}`, cellIds: h }))) },
     removeCandidateFromCell: (d, c) => remove(1 << d, [c]),
     removeCandidatesFromCell: (s, c) => remove(maskOf(s, 'removeCandidatesFromCell'), [c]),
     removeCandidatesFromCells: (s, cs) => remove(maskOf(s, 'removeCandidatesFromCells'), cs),

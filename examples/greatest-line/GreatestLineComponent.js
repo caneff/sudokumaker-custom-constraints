@@ -199,43 +199,51 @@ function boundSupport (cand) {
   return { keep, asG: keep }
 }
 
-// The full houses the line enters, as { pos, rest }: the line positions inside
-// the house and the house's cells off the line. Found through the solver's
-// public seen-cell queries: for a line cell c and a cell x it sees, the
-// candidate is c, x and every cell both see. It is kept when it holds exactly
-// as many cells as there are digits and every two of its cells see each other:
-// such cells hold every digit exactly once, a full house, whatever constraint
-// keeps them apart. A row, a column or a region is found from any two of its
-// cells that share no other house. A house this misses only weakens the step.
-// Read from `update`, where every house is registered (gotcha 6), and latched
-// like `seenMasks`.
-function lineHouses (instance, puzzle, digitCount) {
-  if (instance.houses) return instance.houses
-  const at = new Map(instance.line.map((cell, i) => [cell, i]))
+// The full houses through the cells of `starts`, each a list of cell ids.
+// Found through the solver's public seen-cell queries: for a cell c and a cell
+// x it sees, the candidate is c, x and every cell both see. It is kept when it
+// holds exactly as many cells as there are digits and every two of its cells
+// see each other: such cells hold every digit exactly once, a full house,
+// whatever constraint keeps them apart. A row, a column or a region is found
+// from any two of its cells that share no other house. A house this misses
+// only weakens the steps that read it. Called from `update`, where every
+// house is registered (gotcha 6), and latched by its callers.
+function fullHousesThrough (puzzle, starts, digitCount) {
   const seen = new Map()
   const seenBy = cell => {
     if (!seen.has(cell)) seen.set(cell, puzzle.getCellsSeenByCell(cell))
     return seen.get(cell)
   }
   const houses = new Map()
-  for (const c of instance.line) {
+  for (const c of starts) {
     const sc = seenBy(c)
     for (const x of sc) {
       const cells = [c, x]
       for (const y of seenBy(x)) if (y !== c && sc.has(y)) cells.push(y)
       if (cells.length !== digitCount) continue
-      const key = [...cells].sort((a, b) => a - b).join()
+      cells.sort((a, b) => a - b)
+      const key = cells.join()
       if (houses.has(key) || !puzzle.getCellsSeeEachOther(cells)) continue
-      let pos = 0
-      const rest = []
-      for (const cell of cells) {
-        if (at.has(cell)) pos |= 1 << at.get(cell)
-        else rest.push(cell)
-      }
-      houses.set(key, { pos, rest })
+      houses.set(key, cells)
     }
   }
-  instance.houses = [...houses.values()]
+  return [...houses.values()]
+}
+
+// The full houses the line enters, as { pos, rest }: the line positions inside
+// the house and the house's cells off the line. Latched like `seenMasks`.
+function lineHouses (instance, puzzle, digitCount) {
+  if (instance.houses) return instance.houses
+  const at = new Map(instance.line.map((cell, i) => [cell, i]))
+  instance.houses = fullHousesThrough(puzzle, instance.line, digitCount).map(cells => {
+    let pos = 0
+    const rest = []
+    for (const cell of cells) {
+      if (at.has(cell)) pos |= 1 << at.get(cell)
+      else rest.push(cell)
+    }
+    return { pos, rest }
+  })
   return instance.houses
 }
 
@@ -369,16 +377,17 @@ function boundCaps (pos, lo, hi) {
 }
 
 // The groups the grouped count checks, latched on the first `update`, where
-// every house is registered (gotcha 6). They are built from the houses the
-// solver registered (`puzzle.state.getHouseComponents()`, Chris's ruling on
-// #1014) and never from the grid's geometry, and only a house with as many
-// cells as there are digits counts: it holds every digit once. A house is a
-// row or a column when its cells share one; every run of consecutive row
-// houses, and of column houses, is a group. Regions are the other houses.
-// When every region is a box, the boxes sharing a set of rows make a band and
-// those sharing a set of columns a stack, each one group (a band whose cells
-// a run of rows already covers is the same check, and is skipped); otherwise
-// each region is a group alone. A board with no such house has no group.
+// every house is registered (gotcha 6). They are built from full houses found
+// through the solver's seen-cell queries (`fullHousesThrough`), never from the
+// grid's geometry: a set of as many cells as there are digits, every two of
+// which see each other, holds every digit once whatever keeps them apart. A
+// house is a row or a column when its cells share one; every run of
+// consecutive row houses, and of column houses, is a group. Regions are the
+// other houses. When every region is a box, the boxes sharing a set of rows
+// make a band and those sharing a set of columns a stack, each one group (a
+// band whose cells a run of rows already covers is the same check, and is
+// skipped); otherwise each region is a group alone. A board with no full
+// house has no group.
 //
 // Each group is { label, houses, off, parts, supply }: its name in a message,
 // how many houses it is made of, its cells on no line, its parts and its
@@ -396,12 +405,10 @@ function boardGroups (instance, puzzle, lo, hi) {
   const rowHouses = []
   const colHouses = []
   const regions = []
-  for (const house of puzzle.state.getHouseComponents()) {
-    const cells = [...house.cellIds]
-    if (cells.length !== digitCount) continue
+  for (const cells of fullHousesThrough(puzzle, instance.cells, digitCount)) {
     if (rowsOf(cells).length === 1) rowHouses[rowsOf(cells)[0]] = cells
     else if (colsOf(cells).length === 1) colHouses[colsOf(cells)[0]] = cells
-    else regions.push({ name: house.name, cells })
+    else regions.push({ name: `region ${regions.length + 1}`, cells })
   }
 
   const sets = []
