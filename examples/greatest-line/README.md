@@ -287,6 +287,22 @@ time-link: app-solve.mjs: .scratch/links/A-timing-fixture-quartet.txt: all 3 rep
 time-link: app-solve.mjs: .scratch/links/A-timing-fixture-olive-garden.txt: all 3 reps hit the 300s per-rep timeout (3 timed out)
 ```
 
+Olive Garden's cold search still times out, but the app's own logical solver
+now fills its grid (to the setter's solution; the committed code's logic
+leaves it open), and its after-logical row, timed alone with `app-solve.mjs
+<link> 3 ShowCandidates --after-logical`, reads:
+
+```
+examples/greatest-line/timing-fixture-olive-garden.txt  (ShowCandidates, after-logical, non-deterministic OFF, 3 reps)
+  first 0ms  unique 0ms  sum 0ms  [unique]  load 8.56->8.49
+  first 100ms  unique 0ms  sum 100ms  [unique]  load 8.49->8.27
+  first 100ms  unique 0ms  sum 100ms  [unique]  load 8.27->8.74
+  MEDIAN first 100ms  unique 0ms  sum 100ms  over 3/3 reps
+```
+
+So Olive Garden goes DNF → 100 ms after logic; its baseline never reached
+the after-logical row.
+
 Eight columns, rerun on the #1020 driver (`main` at 87919701): `just time`
 refused on its baseline's cold DNF, verbatim:
 

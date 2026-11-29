@@ -201,11 +201,29 @@ The README's `### Grouped count (#1014)` holds them as a table.
 logical steps (a throwaway probe, 2026-11-29): eight columns is refused at
 setup with "rows 1-5 need 30 digits of 4 or more; the lines and free cells
 can hold at most 29", and Olive Garden, which the committed code's logic
-leaves fully open, now finishes by logic alone. In the app, under the
-"Find all solutions" search that `just time` reads, neither shows: Olive
-Garden's candidate still times out, and eight columns' refusal prints "This
-puzzle is broken: <the message>" 57 ms after the click, a text the driver did
-not read as a verdict until #1020.
+leaves fully open, now finishes by logic alone. The Node run decoded the
+committed fixture, its black dot (the ratio-dot constraint) included.
+
+The recorded app agrees (2026-11-29, v2026.10.05-a3aef4c, the committed
+fixture link with #1014's final code): its own logical solver (AutoStep)
+fills all 81 cells of Olive Garden in 4.0 s wall clock, readout "✨ Solved"
+"took 2.6s", no console error, to the setter's recorded solution; the
+screenshot shows the full grid and the black dot between R5C3 (6) and R5C4
+(3). Its after-logical row, timed alone with `app-solve.mjs <link> 3
+ShowCandidates --after-logical`:
+
+```
+examples/greatest-line/timing-fixture-olive-garden.txt  (ShowCandidates, after-logical, non-deterministic OFF, 3 reps)
+  first 0ms  unique 0ms  sum 0ms  [unique]  load 8.56->8.49
+  first 100ms  unique 0ms  sum 100ms  [unique]  load 8.49->8.27
+  first 100ms  unique 0ms  sum 100ms  [unique]  load 8.27->8.74
+  MEDIAN first 100ms  unique 0ms  sum 100ms  over 3/3 reps
+```
+
+From cold, under the "Find all solutions" search that `just time` reads,
+Olive Garden's candidate still times out (below), and eight columns' refusal
+prints "This puzzle is broken: <the message>" 57 ms after the click, a text
+the driver did not read as a verdict until #1020.
 
 **Why it costs time where it does.** On the mock, one-off setup (finding the
 houses, building the groups and each line's caps) takes 7-36 ms per board;
