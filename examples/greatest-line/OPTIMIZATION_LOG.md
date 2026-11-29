@@ -12,7 +12,7 @@ numbers that decided it. Read this before trying a new one.
 | Grouped count: for each threshold t and each run of row or column houses (or box band, stack, or irregular region), refute when the lines' geometric caps plus the free cells that can reach t fall short of the group's demand, and at equality force the free cells and filter the lines' support; one board-level component in the same segment, houses found by seen-cell queries | kept (Chris's ruling 2026-11-29: "those are minor slowdowns compared to enabling new power", the new power being boards like eight columns refuted) | soundness: 186 pools, 0 violations; caps exact against brute force on 900 short lines; mock setup 7-36 ms (groups and caps), first sweep up to 100 ms on Dorlir's Line's two 13-cell lines, later sweeps under 0.25 ms | NO SHIP on all three boards that finish: shipped 1.67× cold, The Greatest Line 1.33× cold, Dorlir's Line 2.00× cold and 0 → 100 ms after-logical; Quartet and Olive Garden DNF → DNF; eight columns DNF → refuted (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1014 |
 | Support cache across search states: each line keeps a map from its candidate key to its support, capped at `SUPPORT_CACHE_MAX = 1024` states and cleared when full (it kept the last state only) | pending: Chris decides from the timing | soundness: 190 pools, 0 violations; cached answer equals a fresh one over 300-step walks with revisits and past-cap walks of 3,087 steps; hit rate at 1024 91.6-98.8% against 63.6-91.6% for the last state only (below) | shipped 1.00× cold, 0 → 0 ms after-logical (NO SHIP); The Greatest Line 0.75× cold (SHIP); Dorlir's Line 1.00× cold, 100 → 0 ms after-logical (SHIP); eight columns refuted → refuted; Quartet and Olive Garden DNF (the driver refused on an all-timeout cold baseline) (below) | shipped board + LMD fixtures + eight-columns, 1-9 | #1018 |
 | Required digits: the enumeration also returns the digits every legal filling holds; the line records the new ones by replacing itself with a copy that remembers them plus a built-in `RequiredDigitsComponent` over the line, so the app's hidden-single and pointing steps read them (no `puzzle.state`); the long-line fallback records none | kept (SHIP, Chris's ruling 2026-11-29) | soundness: 190 pools, 0 violations, a recorded digit the truth lacks counted as one; required digits exact against brute force on 494 short-line states | shipped board 0.22× cold, 0 → 0 ms after-logical; The Greatest Line 0.25× cold, 100 → 0 ms after-logical; Dorlir's Line 1.00× on both rows; Quartet and Olive Garden DNF (driver refusal); eight columns refuted → refuted (below) | LMD fixtures + eight-columns + shipped board, 1-9 | #1017 |
-| Scattered house groups: every pair of rows, of columns and of regions (`SCATTER_MAX_HOUSES = 2`) is a grouped-count group beside the runs, bands and stacks | kept (Chris's ruling 2026-11-29: scattered groups ship) | soundness: 196 pools, 0 violations; Node logical solve: Quartet goes from 81 cells open to solved (k = 2; k = 3, 4 and 9 solve nothing more, and on the current tree each costs more on every board), the other boards unchanged (below) | `just time-link`, verdicts by hand: shipped 2.00× cold, 0 → 0 ms after-logical (NO SHIP); The Greatest Line 1.00× (NO SHIP); Dorlir's Line 3.00× (NO SHIP); eight columns refuted → refuted; Quartet and Olive Garden not run (baseline DNF on record) (below) | shipped board + LMD fixtures + eight-columns, 1-9; `just time` refused (`main.js` changed) | #1019 |
+| Scattered house groups: every pair of rows, of columns and of regions (`SCATTER_MAX_HOUSES = 2`) is a grouped-count group beside the runs, bands and stacks | kept (Chris's ruling 2026-11-29: scattered groups ship) | soundness: 196 pools, 0 violations; Node logical solve: Quartet goes from 81 cells open to solved (k = 2; k = 3, 4 and 9 solve nothing more, and on the current tree each costs more on every board), the other boards unchanged (below) | `just time-link`, verdicts by hand: shipped 2.00× cold, 0 → 0 ms after-logical (NO SHIP); The Greatest Line 1.00× (NO SHIP); Dorlir's Line 3.00× (NO SHIP); eight columns refuted → refuted; Quartet and Olive Garden not run (baseline DNF on record); as shipped, plain `just time`: shipped 2.00×, The Greatest Line 1.00×, Dorlir's Line 1.50× cold and 100 → 0 ms after-logical (NO SHIP each); the filtered cache alone 1.00× on every row (below) | shipped board + LMD fixtures + eight-columns, 1-9; `just time` refused (`main.js` changed) | #1019 |
 | Live line caps: a line's cap in a house group also bounded by its cells whose current support reaches t, read from the line component's own support cache (`main.js` passed the line components) | rejected, code deleted (Chris's ruling 2026-11-29) | soundness: 196 pools, 0 violations; Node logical solve: no board gains, 1.5-2× slower (filtered enumerations on the shipped board 452 → 8,604) (below) | `just time-link`, verdicts by hand: shipped 1.50× cold, 0 → 100 ms after-logical (NO SHIP); The Greatest Line 3.00×, 0 → 100 ms (NO SHIP); Dorlir's Line 1.00×, 0 → 100 ms (NO SHIP); eight columns refuted → refuted; Quartet and Olive Garden not run (below) | same | #1019 |
 
 ## The fallback threshold
@@ -530,5 +530,48 @@ With scattered groups its search ends. 2026-11-29.
 At 1024 the map equals the unbounded one on every fixture, and it gains
 0.2-36.6 points over the last-per-t cache. An entry holds the same `{ keep, asG }`
 support as a line-cache entry (200-340 bytes, #1018's measure) plus a key a
-few characters longer. The map was not timed alone: it ships inside each
-form's candidate links above.
+few characters longer. The map's own timing is under **As shipped** below.
+
+**As shipped** (Chris's ruling applied, 279c8f58: scattered groups and the
+filtered-support cache; `main.js` back to `main`'s, so plain `just time`
+runs). `just time greatest-line`, then `--board` on three fixtures,
+2026-11-29, 3 reps, non-deterministic solve off, no busy-load warning;
+Quartet and Olive Garden not run (cold baseline DNF on record). Verbatim:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line | 100ms | 200ms | 2.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-greatest-line.txt) | 100ms | 100ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-greatest-line.txt) after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-dorlirs-line.txt) | 200ms | 300ms | 1.50 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 100ms | 0ms | 0.00 | PASS |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-eight-columns.txt) | refuted (no time) | refuted (no time) | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-eight-columns.txt) after-logical | refuted (no time) | refuted (no time) | — | NO TIME |
+two-row rule: NO TIME
+```
+
+The driver's NO SHIP stands on all three; scattered groups ship by Chris's
+ruling for the power they add on Quartet. The filtered-support cache alone
+(the same tree with `SCATTER_MAX_HOUSES = 1` in the working tree), the
+#1018 review's ask to time it, verbatim:
+
+```
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line | 100ms | 100ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-greatest-line.txt) | 100ms | 100ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-greatest-line.txt) after-logical | 0ms | 0ms | — | NO TIME |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-dorlirs-line.txt) | 200ms | 200ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 100ms | 100ms | 1.00 | FAIL |
+two-row rule: NO SHIP
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-eight-columns.txt) | refuted (no time) | refuted (no time) | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-eight-columns.txt) after-logical | refuted (no time) | refuted (no time) | — | NO TIME |
+two-row rule: NO TIME
+```
+
+1.00× on every row with a time: the cache costs nothing measurable, the
+≤ 1.1× bar for a change that adds no deduction.

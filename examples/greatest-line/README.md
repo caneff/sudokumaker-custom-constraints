@@ -450,3 +450,22 @@ scattered groups add is power, not speed: logic alone solves Quartet
 (`scattered-groups.test.mjs`). An earlier `just time` run of scattered groups
 alone, before #1017 and #1018 were merged, read 1.25, 1.25 and 1.50 cold
 (`OPTIMIZATION_LOG.md`).
+
+As shipped (279c8f58, scattered groups and the filtered-support cache; plain
+`just time`, 3 reps, non-deterministic solve off, no busy-load warning):
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line | 100ms | 200ms | 2.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line after-logical | 0ms | 0ms | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-greatest-line.txt) | 100ms | 100ms | 1.00 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-greatest-line.txt) after-logical | 0ms | 0ms | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-dorlirs-line.txt) | 200ms | 300ms | 1.50 | FAIL |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-dorlirs-line.txt) after-logical | 100ms | 0ms | 0.00 | PASS |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-eight-columns.txt) | refuted (no time) | refuted (no time) | — | NO TIME |
+| 2026-11-29 | v2026.10.05-a3aef4c, logic steps: none | greatest-line (timing-fixture-eight-columns.txt) after-logical | refuted (no time) | refuted (no time) | — | NO TIME |
+
+Two-row rule: NO SHIP on the shipped board, The Greatest Line and Dorlir's
+Line; eight columns has no time. Scattered groups ship by Chris's ruling
+(2026-11-29). The filtered-support cache alone reads 1.00 on every row
+(`OPTIMIZATION_LOG.md`).
