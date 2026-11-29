@@ -11,7 +11,7 @@ component checks nothing else. Spec: #1002.
 
 The shipped board, a 9x9 classic sudoku with 12 lines and 14 givens:
 
-https://sudokumaker.app/p/ddQm69BFCr
+https://sudokumaker.app/p/7RbWnJrzqL
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from. The
 four LMD timing fixtures are under `## Timing`.
@@ -118,7 +118,7 @@ range comes from `helpers.digits`.
   solver's own `markDigitsAsRequiredForComponent`. Both live on the search
   node, so a backtrack drops them. No `puzzle.state`: the app warns on any
   constraint that reads it. The long-line fallback records nothing. Timing:
-  `## Timing` below; the decision is Chris's.
+  `## Timing` below; it shipped by Chris's ruling (2026-11-29).
 - **`validate`.** A full line is valid when some cell beats the sum of the two
   largest other cells.
 - A group of fewer than 3 cells is an authoring slip: the component logs a

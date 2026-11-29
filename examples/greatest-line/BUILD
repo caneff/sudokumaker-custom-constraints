@@ -9,6 +9,7 @@ unit(
         "greatest-line.test.mjs",
         "required-digits.test.mjs",
         "update-strength.test.mjs",
+        "support-cache.test.mjs",
         "soundness-harness.mjs",
     ],
 )

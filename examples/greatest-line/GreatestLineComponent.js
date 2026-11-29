@@ -27,6 +27,12 @@
 // stays at 31 cells or fewer (#1024); the soundness harness asserts it.
 const ENUMERATE_MAX_CELLS = [[9, 13], [16, 8], [20, 6], [25, 5], [Infinity, 4]]
 
+// The most candidate states a line keeps its support for (`lineSupport`). At
+// 1024 the LMD fixtures' hit rate is within half a point of an unbounded map,
+// and an entry costs 200-340 bytes, so a full map holds at most 0.35 MB per
+// line. The measurements are in OPTIMIZATION_LOG.md.
+const SUPPORT_CACHE_MAX = 1024
+
 function enumerateMaxCells (digitCount) {
   return ENUMERATE_MAX_CELLS.find(([digits]) => digitCount <= digits)[1]
 }
@@ -594,6 +600,25 @@ function * groupCount (instance, puzzle) {
   if (!changed) instance.sig = sig
 }
 
+// The line's support, kept per candidate state. It depends only on the line's
+// candidates: `sees` is latched geometry and the digit range is fixed for the
+// solve. The search backtracks to states it has seen, and `instance` outlives
+// every search node (docs/component-contract.md), so a revisit is answered
+// from the map. A full map is cleared.
+function lineSupport (instance, puzzle, cand, lo, hi) {
+  const key = cand.join()
+  instance.supports ??= new Map()
+  let support = instance.supports.get(key)
+  if (support === undefined) {
+    if (instance.supports.size >= SUPPORT_CACHE_MAX) instance.supports.clear()
+    support = instance.line.length > enumerateMaxCells(hi - lo + 1)
+      ? boundSupport(cand)
+      : enumerateSupport(cand, seenMasks(instance, puzzle), lo)
+    instance.supports.set(key, support)
+  }
+  return support
+}
+
 function * update (instance, puzzle) {
   if (instance.lines) {
     yield * groupCount(instance, puzzle)
@@ -605,16 +630,7 @@ function * update (instance, puzzle) {
   // A cell with no candidates means the board has already failed.
   if (cand.some(mask => mask === 0)) return
   const { minDigit: lo, maxDigit: hi } = helpers.digits
-  // The support depends only on the line's candidates, and `update` wakes on
-  // every cell it watches: reuse the last answer while the line's stand.
-  const key = cand.join()
-  if (instance.supportKey !== key) {
-    instance.support = line.length > enumerateMaxCells(hi - lo + 1)
-      ? boundSupport(cand)
-      : enumerateSupport(cand, seenMasks(instance, puzzle), lo)
-    instance.supportKey = key
-  }
-  const { keep, asG, required } = instance.support
+  const { keep, asG, required } = lineSupport(instance, puzzle, cand, lo, hi)
   if (keep.every(mask => mask === 0)) {
     yield puzzle.stop(`${helpers.naming.getCageName('Greatest Line', line)} has no legal filling`)
     return
