@@ -3053,7 +3053,7 @@ the whole component with a `SumComponent` over the cells strictly between them.
 - **Notes:** if the union of those two cells' candidates, masked to the sandwich
   digits, does not hold exactly two digits, it yields AbortSolver instead. The
   replacement is a one-way transition: the sandwich logic is gone afterwards.
- 
+
 
 #### `getSandwichIndices(puzzle)`
 
@@ -3226,7 +3226,7 @@ any candidate digit that cannot fit between the minimum and maximum totals
 achievable by the *other* unsolved cells.
 - **Notes:** no combination enumeration, so it is much cheaper and much weaker
   than the no-repeat path. Same AbortSolver behaviour when every cell is filled.
- 
+
 
 #### `getMinSum(state, cellIdSet, excludedCellId)`
 
@@ -3234,7 +3234,7 @@ Returns the smallest total the cells in `cellIdSet` can reach, skipping
 `excludedCellId`, taking each cell's value if filled and otherwise its smallest
 candidate.
 - **Notes:** a cell with an empty candidate mask contributes 0, not a failure.
- 
+
 
 #### `getMaxSum(state, cellIdSet, excludedCellId)`
 
@@ -3522,7 +3522,7 @@ Replaces the solver's logic-step list. Called by `StandardLogicStepsGenerator` o
 #### `*findSolutions()`
 The full search: runs the constraint fixpoint, then repeatedly takes logic steps, and when logic stalls, branches on a cell chosen by `BranchCellRanking` and recurses into a child `Solver` on a cloned state.
 - **Returns:** generator of `Uint32Array` grid buffers (`serializeCellsToBuffer` format), one per solution.
-- **Notes:** returns silently if the initial `updateConstraintsAndValidate` fails, an invalid step is reached, or a branch value is immediately contradictory. Clones the state per branch digit, so nothing is undone by backtracking — it is abandoned.
+- **Notes:** returns silently if the initial `updateConstraintsAndValidate` fails, an invalid step is reached, or a branch value is immediately contradictory. Clones the state per branch digit, so nothing is undone by backtracking — it is abandoned. It keeps stepping while `step()`'s `deductionResults` is truthy, which holds for every change, quiet or verbose (see `step()`), and branches only on `{ changed: false }`. Which logic it has between branch points is the start message's `strategy.stepTypes`: the app's "Find all solutions" button sends its own `solverSettings` list, empty by default, with `verbose: false`, so its search runs naked and hidden singles plus the components' `update` fixpoint only. AutoStep sends `logicalSolverSettings` (every step type) with `verbose: true`. Read from `main-IgwNn95P.js` and confirmed in Node: `docs/research/2026-11-29-app-search-vs-autostep/`. **[read]**
 
 #### `singleLogicStep()`
 Takes exactly one logic step; a bare alias for `step()`, and the entry point used by the worker's single-step message.
@@ -3533,7 +3533,7 @@ Returns a `VerboseChangeApplier` when verbose solving is enabled, otherwise a `C
 #### `step()`
 Runs each logic step in turn, applies the first deduction that changes or breaks something, and returns as soon as one does.
 - **Returns:** `{ changed, valid, deductionResults?, erroneousCells?, error? }`. A change is followed by `SolverState.updateConstraintsAndValidate`, whose failure is reported as `valid: false` with the contradiction's cells and message. If no logic step produced anything, `{ changed: false, valid: true }`.
-- **Notes:** `deductionResults` is present only in verbose mode; `findSolutions` treats its presence as "logic made progress, do not branch yet".
+- **Notes:** `deductionResults` is set on every changed or failed result. In verbose mode it holds the step explanations; in quiet mode `getDeductionResultsForTransport` returns `[]`, which is still truthy. `findSolutions` treats a truthy value as "logic made progress, do not branch yet", so a quiet step's progress counts. Only the no-change result, `{ changed: false, valid: true }`, lacks the key. **[read]**
 
 #### `getDeductionResultsForTransport(applier)`
 Returns `applier.getVerboseResults()` for a `VerboseChangeApplier`, and `[]` for a plain one.
@@ -3624,7 +3624,10 @@ geometry (no fish, X-wing, Y-wing, skyscraper, unorthodox fish). A custom
 constraint never calls any of this: these steps run *beside* your component,
 and they reach your constraint only through `ComponentSubscription` filters
 that recognise built-in component classes. Naked and hidden singles are always
-on and are not gated by a step type.
+on and are not gated by a step type. The step-type list arrives in the start
+message's `strategy`, and the app's two buttons send different ones: AutoStep
+sends every type, while "Find all solutions" sends none by default, so its
+search has only the singles (`Solver.findSolutions` below).
 
 Cell ids are 0-based (`x + y * width`); a digit mask has bit `d` set for digit
 `d`. "generator" means the member yields.
@@ -4734,4 +4737,3 @@ and 11 at maxDigit 5.
 - **Notes:** non-Sudoku puzzle kinds skip the check entirely. It indexes the
   table by `maxDigit` without a guard, so a Sudoku spec with `maxDigit` outside
   4-9 would throw.
-
