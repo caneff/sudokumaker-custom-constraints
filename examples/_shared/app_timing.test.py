@@ -305,3 +305,72 @@ if __name__ == "__main__":
     for row, _verdict, _ratio in rows:
         assert row.endswith("| PASS (BUSY load 27.7 > 16) |"), row
     assert "| x after-logical |" in rows[1][0]
+
+    # A refuted board (the app's "Puzzle is impossible" / "This puzzle is
+    # broken", no "took") is a verdict with no time, not a timeout. The link's
+    # median stays None and `refuted` says why; the row names the verdict.
+    refuted_rep = {
+        "median": None,
+        "version": "v1",
+        "repsRun": 1,
+        "repsTimedOut": 0,
+        "repsRefuted": 1,
+    }
+    with fake_solve({B: [(None, {"repsRefuted": 1})] * R}):
+        base, _ = app_timing.run_app_solve(B)
+    assert (
+        base["median"] is None and base["refuted"] is True and base["repsTimedOut"] == 0
+    )
+    # a refuted link needs the app version like any finished link
+    try:
+        app_timing.combine_reps(B, [{**refuted_rep, "version": None}] * R)
+    except RuntimeError as e:
+        assert "could not read the app version" in str(e), e
+    else:
+        raise AssertionError("a refuted rep with no version must raise")
+    # a refuted rep next to a timed-out one is still refuted; next to a timed
+    # rep the link is not refuted (a median exists)
+    mixed = app_timing.combine_reps(
+        B, [refuted_rep, {**refuted_rep, "repsRefuted": 0, "median": 50}]
+    )
+    assert mixed["median"] == 50 and mixed["refuted"] is False
+    # refuted counts as a pass on its row (docs/real-app-timing.md): the
+    # candidate refutes a board the baseline timed -> PASS, ratio cell "—"
+    row, verdict, ratio = build_row("d", "v1", "b", 1000, app_timing.REFUTED)
+    assert (verdict, ratio) == ("PASS", 0.0)
+    assert row == "| d | v1 | b | 1000ms | refuted (no time) | — | PASS |"
+    # both refuted: nothing timed. The baseline refuting what the candidate
+    # then solves is a regression
+    row, verdict, ratio = build_row(
+        "d", "v1", "b", app_timing.REFUTED, app_timing.REFUTED
+    )
+    assert (verdict, ratio) == ("NO TIME", None)
+    assert row == "| d | v1 | b | refuted (no time) | refuted (no time) | — | NO TIME |"
+    assert build_row("d", "v1", "b", app_timing.REFUTED, 500)[1:] == (
+        "FAIL",
+        float("inf"),
+    )
+    # baseline-only row of a refuted board
+    assert (
+        build_row("d", "v1", "b", app_timing.REFUTED)[0]
+        == "| d | v1 | b | refuted (no time) | — | — | BASELINE |"
+    )
+    # time-link's row reads the same
+    assert (
+        app_timing.build_link_row("d", "v1", "b", app_timing.REFUTED, None, "")
+        == "| d | v1 | b | refuted (no time) | — | — | — |"
+    )
+    assert (
+        app_timing.build_link_row("d", "v1", "b", 1000, app_timing.REFUTED, "")
+        == "| d | v1 | b | 1000ms | refuted (no time) | — | — |"
+    )
+    # time_modes hands a refuted link's cell to the row builder, both modes
+    with fake_solve({B: [(None, {"repsRefuted": 1})] * (2 * R)}):
+        rows = app_timing.time_modes(
+            B, None, False, ("x", "x after-logical"), functools.partial(build_row, "d")
+        )
+    assert [r[1] for r in rows] == ["BASELINE", "BASELINE"]
+    assert (
+        rows[0][0]
+        == "| d | v2026.08.14-d47fc4b | x | refuted (no time) | — | — | BASELINE |"
+    )

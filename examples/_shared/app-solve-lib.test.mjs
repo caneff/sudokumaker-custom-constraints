@@ -321,12 +321,29 @@ assert.strictEqual(parseVersion('no footer here'), null)
   const readouts = {
     unique: 'This is a unique solution. took 0.4s',
     'not-unique': 'Found 10,000 solutions',
-    timeout: 'Stopped solving (time limit reached)'
+    timeout: 'Stopped solving (time limit reached)',
+    // a board with no solution: the app prints no "took" for either text
+    impossible: 'This puzzle is broken: eight-columns refuted in initialize'
   }
+  readouts['impossible-search'] = 'Puzzle is impossible'
   for (const [want, text] of Object.entries(readouts)) {
     assert.ok(VERDICT_PATTERN.test(text), `the wait must end on a ${want} readout`)
-    assert.strictEqual(parseReadout(text).verdict, want)
+    assert.strictEqual(parseReadout(text).verdict, want.replace('-search', ''))
   }
+  // a refutation names no time and is no DNF: the row carries the verdict alone
+  assert.deepStrictEqual(parseReadout('Puzzle is impossible'), { first: null, unique: null, sum: null, verdict: 'impossible' })
+  assert.strictEqual(repLine(parseReadout('Puzzle is impossible')), '  refuted, no time  [impossible]')
+  // the median skips a refuted rep, and the summary counts it apart from timeouts
+  const refuted = parseReadout('Puzzle is impossible')
+  assert.strictEqual(solveSummary([refuted, refuted]).repsRefuted, 2)
+  assert.strictEqual(solveSummary([refuted, refuted]).repsTimedOut, 0)
+  assert.strictEqual(solveSummary([refuted, parseReadout('unique solution took 1s')]).repsTimedOut, 0)
+  assert.match(medianLine([refuted, refuted]), /over 0\/2 reps, 2 refuted$/)
+  // a verdict of '?' (never appeared) is still a timed-out rep
+  assert.strictEqual(solveSummary([{ verdict: '?', sum: null }]).repsTimedOut, 1)
+  // ordering: a readout that also says "unique solution" or "no solution" keeps its old verdict
+  assert.strictEqual(parseReadout('This is a unique solution. took 0.4s').verdict, 'unique')
+  assert.strictEqual(parseReadout('no solution').verdict, 'not-unique')
   assert.ok(!VERDICT_PATTERN.test('\u2728 Solved took 3.7s'), 'a first solve is no verdict')
   // the source travels into the page as a string and is rebuilt there
   assert.ok(new RegExp(VERDICT_PATTERN.source, VERDICT_PATTERN.flags).test('multiple solutions'))

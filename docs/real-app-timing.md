@@ -141,6 +141,24 @@ reported nonsense (500 ms for a 19 s search).
 A rep with verdict `?` means the verdict never appeared: it reports `null`
 for all three times and is excluded from the medians.
 
+**A refuted board (verdict `impossible`).** A board with no solution ends in one
+of two readouts, neither with a "took": `This puzzle is broken: <the
+component's puzzle.stop message>` (a component refuted it in `initialize`,
+tens of ms after the click) and `Puzzle is impossible` (the first search branch
+refuted it). The driver reads both as verdict `impossible`, prints
+`refuted, no time  [impossible]` for the rep, and counts it in `repsRefuted`,
+not `repsTimedOut`. ADR 0001 makes the app's readout the only clock, so there
+is no time to record: a row cell for a refuted link reads `refuted (no time)`,
+never a wall-clock figure, and its ratio cell is `—`.
+Two-row reading of a DNF → refuted pair: **refuted counts as a pass on that
+row**, since a refutation the app reaches is a finished solve. A candidate that
+refutes a board the baseline timed (or timed out on) is `PASS` on that row with
+ratio 0 for the rule; both sides refuted is `NO TIME` (no constraint, the
+other row decides); a baseline that refuted a board the candidate now solves
+is `FAIL`, as an infinite ratio. A link whose every rep is refuted is no
+longer the all-timeout refusal; a link with timed reps and refuted reps takes
+its median from the timed ones.
+
 Before each run the driver turns **off** "Non-deterministic solve" (Solver
 settings → Solutions finder → Advanced settings). With it on, the same board
 swings 10×–20× run to run and the numbers are noise; off, the solver walks a
