@@ -30,6 +30,9 @@ const { rnd, pick } = makeRng(1004)
 const mod = load('GreatestLineComponent.js', ['enumerateMaxCells', 'lineHighSets', 'lineCaps'])
 // The enumeration cutoff the component uses for the range lo..hi.
 const thresholdFor = (lo, hi) => mod.enumerateMaxCells(hi - lo + 1)
+// The enumeration's position masks are 32-bit (#1024): no cutoff may let a
+// line of 32 cells or more into it, for any digit count the app supports.
+for (let digits = 1; digits <= 30; digits++) assert.ok(mod.enumerateMaxCells(digits) <= 31, `the cutoff for ${digits} digits passes 31 cells`)
 
 const range = (lo, hi) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
 
@@ -126,14 +129,31 @@ for (const r of RANGES) {
 // every length, both sides of the threshold. `housePruned` counts states where
 // a cell off the line lost a candidate, which only the house step removes, so
 // a pool that never reaches it fails rather than passing on the line step.
-function drawFullHouse (n, lo, hi) {
+//
+// `fold` draws a line of 33 cells or more whose house holds line positions i
+// and i + 32, which a 32-bit position mask folds onto one bit (#1024); half
+// those draws put the line's two largest digits there, where the fold
+// undercounts the house's high cells.
+function drawFullHouse (n, lo, hi, fold = false) {
   const digits = legalLine(rnd, n, lo, hi)
-  if (!digits) return null
+  assert.ok(digits, `no legal line of ${n} cells over ${lo}-${hi}`)
   const cells = shuffle(rnd, range(0, n - 1))
+  const first = []
+  if (fold) {
+    const i = (rnd() * (n - 32)) | 0
+    if (rnd() < 0.5) {
+      const byValue = range(0, n - 1).sort((a, b) => digits[b] - digits[a])
+      for (const [p, cell] of [[i, byValue[0]], [i + 32, byValue[1]]]) {
+        const q = cells.indexOf(cell)
+        ;[cells[p], cells[q]] = [cells[q], cells[p]]
+      }
+    }
+    first.push(cells[i], cells[i + 32])
+  }
   const used = new Set()
   const inHouse = []
-  for (const c of shuffle(rnd, range(0, n - 1))) {
-    if (used.has(digits[c]) || rnd() < 0.3) continue
+  for (const c of [...first, ...shuffle(rnd, range(0, n - 1))]) {
+    if (used.has(digits[c]) || (!first.includes(c) && rnd() < 0.3)) continue
     used.add(digits[c])
     inHouse.push(c)
   }
@@ -144,42 +164,46 @@ function drawFullHouse (n, lo, hi) {
   rest.forEach((c, i) => { truth[c] = restDigits[i] })
   return { truth, cells, house: [...inHouse, ...rest], rest, digits }
 }
-for (const r of [[1, 9], [1, 6], [0, 8], [1, 16]]) {
-  const [lo, hi] = r
+function fullHousePool (label, iters, n, lo, hi, fold = false) {
   installGlobals(lo, hi)
-  for (let n = 3; n <= thresholdFor(lo, hi) + 2; n++) {
-    const label = `full house ${n} cells, ${lo}-${hi}`
-    let housePruned = 0
-    let watched = null
-    const settle = () => {
-      if (watched && watched.rest.some(c => watched.p._cand.get(c).size < watched.start[c])) housePruned++
-    }
-    const res = fuzzSoundness(label, {
-      iters: hi >= 16 ? 600 : 1500,
-      draw: () => {
-        settle()
-        const { truth, cells, house, rest, digits } = drawFullHouse(n, lo, hi)
-        const all = Object.keys(truth).map(Number)
-        return {
-          truth,
-          // Mostly pinned: a house is forced only when few of its cells are open.
-          seed: makeSeeder(rnd, range(lo, hi), ['pin', 'pin', 'subset']),
-          houses: [house],
-          parts: [{ mod, inst: construct(mod, 'greatest-line', cells, all) }],
-          note: `line ${cells.map(c => digits[c]).join(',')} house ${JSON.stringify(house)}`,
-          inspect: p => {
-            const start = {}
-            for (const c of rest) start[c] = p._cand.get(c).size
-            watched = { p, rest, start }
-          }
+  let housePruned = 0
+  let watched = null
+  const settle = () => {
+    if (watched && watched.rest.some(c => watched.p._cand.get(c).size < watched.start[c])) housePruned++
+  }
+  const res = fuzzSoundness(label, {
+    iters,
+    draw: () => {
+      settle()
+      const { truth, cells, house, rest, digits } = drawFullHouse(n, lo, hi, fold)
+      const all = Object.keys(truth).map(Number)
+      return {
+        truth,
+        // Mostly pinned: a house is forced only when few of its cells are open.
+        seed: makeSeeder(rnd, range(lo, hi), ['pin', 'pin', 'subset']),
+        houses: [house],
+        parts: [{ mod, inst: construct(mod, 'greatest-line', cells, all) }],
+        note: `line ${cells.map(c => digits[c]).join(',')} house ${JSON.stringify(house)}`,
+        inspect: p => {
+          const start = {}
+          for (const c of rest) start[c] = p._cand.get(c).size
+          watched = { p, rest, start }
         }
       }
-    })
-    settle()
-    bad += res.failures
-    pools++
-    assert.ok(housePruned > 0, `${label}: the house step never pruned a cell off the line, so the pool proves nothing`)
+    }
+  })
+  settle()
+  bad += res.failures
+  pools++
+  assert.ok(housePruned > 0, `${label}: the house step never pruned a cell off the line, so the pool proves nothing`)
+}
+for (const [lo, hi] of [[1, 9], [1, 6], [0, 8], [1, 16]]) {
+  for (let n = 3; n <= thresholdFor(lo, hi) + 2; n++) {
+    fullHousePool(`full house ${n} cells, ${lo}-${hi}`, hi >= 16 ? 600 : 1500, n, lo, hi)
   }
+}
+for (const [lo, hi] of [[1, 9], [1, 16]]) {
+  for (const n of [33, 40, 64]) fullHousePool(`full house, ${n}-cell line, ${lo}-${hi}`, 400, n, lo, hi, true)
 }
 
 // Exact support on short lines, below the threshold: brute force every

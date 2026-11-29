@@ -187,7 +187,10 @@ async function withStartedWorker (doc, run, { verbose = false } = {}) {
 
 // Runs a decoded puzzle document through the real solver: a "start" message,
 // then "findAll" (bundle.claude.js:11578 handleFindAllMessage), and returns
-// every solution found plus the wall-clock time of the whole run.
+// every solution found plus the wall-clock time of the whole run. It sends
+// every logic step type; the app's "Find all solutions" button sends none by
+// default, so this time is not the app's cold-search time
+// (docs/research/2026-11-29-app-search-vs-autostep/).
 export async function solveDocument (doc) {
   const t0 = process.hrtime.bigint()
   return withStartedWorker(doc, worker => {
@@ -212,9 +215,9 @@ const MAX_LOGIC_STEPS = 100000
 // `logicalSolverSettings`, read from the recorded app's main bundle); the
 // bundle filters a custom document's list itself. The worker runs verbose, as
 // the app's logical solver does (its `Mp` solver passes verboseSolving true):
-// verbose is not only logging, since by-contradiction then checks each trial
-// with every naked single (`verboseNakedSingleCheck`, bundle.claude.js:2332)
-// and finishes boards the quiet path leaves open. Returns `{ grid, solved }`:
+// verbose is not only logging, since house validation then also looks for
+// naked subsets (bundle.claude.js:3118-3128) and different-digits components
+// validate during the solve (3171). Returns `{ grid, solved }`:
 // the grid as a digit string with '.' for a cell logic left open, and whether
 // every cell holds a digit. Throws when a step reports a broken board.
 // With `trace`, the answer also carries `candidates`, each cell's final
