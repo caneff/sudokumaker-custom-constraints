@@ -15,7 +15,8 @@
 //     board's regions, the mock's from the houses a test declares.
 // makePuzzleApi's getCellsSeenByCell and getCellsSeeEachOther are compared on
 // one board whose houses are declared to the mock and registered as real
-// HouseComponents in the SolverState.
+// HouseComponents in the SolverState, and so is `state.getHouseComponents()`'s
+// list of their cells.
 //   - makePuzzle's stop() and getCellsOrthogonallyAdjacentToCell: the stop's
 //     Change carries the mock's own message, and adjacency needs the geometry.
 // Run: node examples/_shared/harness-parity.test.mjs
@@ -194,6 +195,9 @@ for (const [label, op] of Object.entries(ops)) {
   for (const cells of [[0, 1, 2], [0, 10, 20], [0, 9, 18, 27], [0, 1, 9], [1, 10], [0, 40], [3, 12], houses[0], houses[3]]) {
     assert.strictEqual(mock.getCellsSeeEachOther(cells), view.getCellsSeeEachOther(cells), `getCellsSeeEachOther(${cells})`)
   }
+  // The registered houses, through the view's search state: the same cells.
+  const cellsOf = set => [...set].map(h => sorted(h.cellIds).join()).sort()
+  assert.deepStrictEqual(cellsOf(mock.state.getHouseComponents()), cellsOf(view.state.getHouseComponents()), 'state.getHouseComponents()')
 }
 
 // installGlobals: the globals a component reads at update time.

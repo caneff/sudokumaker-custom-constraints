@@ -315,10 +315,14 @@ function solvedGrid (h, w, lo) {
   const digit = shuffle(rnd, range(lo, lo + n - 1))
   return rows.flatMap(r => cols.map(c => digit[(w * (r % h) + Math.floor(r / h) + c) % n]))
 }
-// The board's houses: rows, columns and regions. Regions are the boxes, or
-// with `irregular` the boxes after a few swaps of two cells holding one digit
-// in neighbouring boxes, so every region still holds each digit once.
-function boardHouses (grid, h, w, irregular) {
+// The board's houses. `layout` 'all' declares rows, columns and regions;
+// 'regions' only the regions, an isofill-shaped board with no row or column
+// house; 'none' nothing. Regions are the boxes, or with `irregular` the boxes
+// after a few swaps of two cells holding one digit in different boxes, so
+// every region still holds each digit once. `small` adds two houses smaller
+// than the digit count: a few cells of one row, and of one column, all
+// different in the truth, whose demand the grouped count cannot know.
+function boardHouses (grid, h, w, { irregular, layout, small }) {
   const n = h * w
   const rows = range(0, n - 1).map(r => range(0, n - 1).map(c => r * n + c))
   const cols = range(0, n - 1).map(c => range(0, n - 1).map(r => r * n + c))
@@ -333,7 +337,9 @@ function boardHouses (grid, h, w, irregular) {
     }
   }
   const regions = range(0, n - 1).map(k => range(0, n * n - 1).filter(c => box[c] === k))
-  return [...rows, ...cols, ...regions]
+  const extra = small ? [pick(rows), pick(cols)].map(house => shuffle(rnd, house.slice()).slice(0, n - 2)) : []
+  if (layout === 'none') return extra
+  return [...(layout === 'all' ? [...rows, ...cols] : []), ...regions, ...extra]
 }
 // Lines that hold the rule on the grid. 'columns': runs of 3 or 4 cells down
 // a column, eight columns' geometry. 'paths': king-move paths of 3 to 6 cells.
@@ -406,29 +412,38 @@ function groupedPool (label, iters, board) {
   })
   return res
 }
+// `fires` false marks a pool where the grouped count must prune nothing: a
+// board with no full house gives it no group.
 const GENERATED = [
-  { h: 3, w: 3, lo: 1, kind: 'columns', irregular: false, iters: 300 },
-  { h: 3, w: 3, lo: 1, kind: 'paths', irregular: false, iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', iters: 300 },
   { h: 3, w: 3, lo: 1, kind: 'paths', irregular: true, iters: 200 },
   { h: 3, w: 3, lo: 0, kind: 'columns', irregular: true, iters: 200 },
-  { h: 2, w: 3, lo: 1, kind: 'columns', irregular: false, iters: 300 },
+  { h: 2, w: 3, lo: 1, kind: 'columns', iters: 300 },
   { h: 2, w: 3, lo: 1, kind: 'paths', irregular: true, iters: 300 },
-  { h: 2, w: 2, lo: 1, kind: 'paths', irregular: false, iters: 300 }
+  { h: 2, w: 2, lo: 1, kind: 'paths', iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', layout: 'regions', iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'paths', layout: 'regions', irregular: true, iters: 200 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', small: true, iters: 300 },
+  { h: 2, w: 3, lo: 1, kind: 'paths', layout: 'regions', small: true, iters: 300 },
+  { h: 3, w: 3, lo: 1, kind: 'columns', layout: 'none', small: true, fires: false, iters: 100 }
 ]
 // Each state's pruning is tallied by the next draw (and once after the pool),
 // since fuzzSoundness runs the fixpoint between `inspect` and the next draw.
 const tally = () => { if (lineCount.pending) lineCount.pending(); lineCount.pending = null }
-for (const { h, w, lo, kind, irregular, iters } of GENERATED) {
+for (const { h, w, lo, kind, irregular = false, layout = 'all', small = false, fires = true, iters } of GENERATED) {
   const n = h * w
-  const res = groupedPool(`grouped count ${kind}${irregular ? ', irregular regions' : ''}, ${h}x${w} boxes, ${lo}-${lo + n - 1}`, iters, () => {
+  const label = `grouped count ${kind}, houses: ${layout}${irregular ? ', irregular regions' : ''}${small ? ', small houses' : ''}, ${h}x${w} boxes, ${lo}-${lo + n - 1}`
+  const res = groupedPool(label, iters, () => {
     tally()
     const truthGrid = solvedGrid(h, w, lo)
-    return { truthGrid, houses: boardHouses(truthGrid, h, w, irregular), lines: gridLines(truthGrid, n, kind), lo, hi: lo + n - 1, n }
+    return { truthGrid, houses: boardHouses(truthGrid, h, w, { irregular, layout, small }), lines: gridLines(truthGrid, n, kind), lo, hi: lo + n - 1, n }
   })
   tally()
   bad += res.failures
   pools++
-  assert.ok(res.fired > 0, `grouped count ${kind} ${h}x${w}: never pruned, so the pool proves nothing`)
+  if (fires) assert.ok(res.fired > 0, `${label}: never pruned, so the pool proves nothing`)
+  else assert.strictEqual(res.fired, 0, `${label}: pruned with no full house`)
 }
 // The five boards with a known solution, as partial states of that solution.
 // One component per board serves every draw: its groups and caps are geometry.
