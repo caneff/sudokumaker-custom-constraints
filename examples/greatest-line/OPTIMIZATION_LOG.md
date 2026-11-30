@@ -577,3 +577,41 @@ two-row rule: NO TIME
 
 1.00× on every row with a time: the cache costs nothing measurable, the
 ≤ 1.1× bar for a change that adds no deduction.
+
+## The deduction ceiling on the shipped board (2026-11-30)
+
+How much more could any local deduction remove on the shipped board (seed
+3072)? Measured before proposing a new one.
+
+**The stall.** `logicalSolveDocument` (every logic step type on, the tree as
+of eece2120) stops on the shipped board with no digit placed beyond the 10
+givens: 434 candidates left, 19 deductions applied. In the same run Quartet
+and Olive Garden solve by logic alone.
+
+**The probe.** From the stall's candidates, a CP-SAT model per candidate
+asked whether the candidate fits a scope solved exactly: the scope's cells,
+all-different wherever two of them share a row, column or box, and every
+line touching the scope posted whole. A candidate that fits nowhere in its
+scope was removed, and rounds repeated to a fixpoint. Every removal was
+checked against the solution; none was unsound. A git-ignored script, not
+kept: a component cannot run CP-SAT, so it measures a ceiling only.
+
+| Scope, for each cell | Candidates left | Digits placed |
+|-|-|-|
+| none (the app's logic) | 434 | 0 |
+| each single row, column or box through the cell, with its lines | 434 | 0 |
+| the cell's row, column and box together, with their lines | 427 | 0 |
+| the cell's band, and separately its stack, with their lines | 424 | 0 |
+
+The house-scope row reads 434: the line support, the house high-digit step
+and the grouped count already find everything one house and its lines
+allow. A whole band or stack solved exactly removes 10 more candidates,
+all in the middle band where five lines meet around the centre box, and
+places no digit. The other 343 candidates outside the solution need
+reasoning across more than a band: the board was picked for its search
+count (#1036's band mode), and its solve time is search, not missing local
+logic.
+
+So a new deduction, however strong within a band, buys at most these 10
+candidates here. Solve time on this board moves with the cost of each
+search node (`update` and the grouped count's sweep), not with more logic.
