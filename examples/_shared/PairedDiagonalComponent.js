@@ -30,9 +30,10 @@
 //!   longer  bounds: the sum's reachable minimum and maximum, and each named
 //!     digit's lowest and highest reachable count. Neither excludes the other
 //!     reading, so this keeps more than the exact walk; it never keeps less.
-//! The cap is 4, set by `just time` on examples/paired-diagonals' board (its
-//! README's Timing table): the exact walk prunes more, but its state count
-//! made the app's solve slower than the bounds do on diagonals above 4 cells.
+//! The cap is 6, set by `just time` on examples/paired-diagonals' board (its
+//! README's Timing table): on diagonals of 7 to 9 cells the exact walk's state
+//! count costs the app more solve time than the pruning it buys, and caps 4 to 6
+//! tie on the clean rows, so the cap that keeps the most exact pruning won.
 //!
 //! Sound: the true filling is a filling of each clue in its true role, so each
 //! of its values is in that role's support, the true case is alive, and at a
@@ -40,7 +41,7 @@
 //
 // #include ../_shared/paired-diagonal.js
 
-const EXACT_LENGTH_CAP = 4
+const EXACT_LENGTH_CAP = 6
 
 const KILLER = 0
 const SAY = 1

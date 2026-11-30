@@ -7,7 +7,7 @@
 // a copy under `.golden/` has no `_shared/` beside it. It is named `.floor.js`
 // because it landed in the same PR as the length cap it freezes (#1047): the
 // first version, with every diagonal exact (cap 9), prunes more but solved this
-// board 3x to 4x slower, so the cap of 4 is the floor. Replacing the copy in
+// board 3x to 4x slower, so the cap of 6 is the floor. Replacing the copy in
 // the same commit as a change to the component is how the floor moves.
 
 import { join } from 'path'
