@@ -162,4 +162,22 @@ if __name__ == "__main__":
         emptied = decode_puzzle(out.read_text())["puzzle"]["cells"]
         assert emptied[40] == {}, "classic empty kept an inner value"
 
+    # A non-9 square board is written as `size: N` with no width (C1), and a
+    # size that disagrees with the cell count is refused, never guessed (S1).
+    six = {"puzzle": {"size": 6, "cells": [{"value": 1} for _ in range(36)]}}
+    empty_interior(six)
+    cells6 = six["puzzle"]["cells"]
+    assert all(cells6[r * 6 + c] == {} for r in range(1, 5) for c in range(1, 5))
+    assert cells6[0] == {"value": 1}, "ring cell lost its value"
+    for bad in (
+        {"puzzle": {"size": 6, "cells": [{} for _ in range(81)]}},
+        {"puzzle": {"cells": [{} for _ in range(36)]}},
+        {"puzzle": {"width": 6, "cells": [{} for _ in range(81)]}},
+    ):
+        try:
+            empty_interior(bad)
+            raise AssertionError("a size that does not match the cells was accepted")
+        except ValueError as e:
+            assert "cells" in str(e), str(e)
+
     print("ok")

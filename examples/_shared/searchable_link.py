@@ -42,9 +42,21 @@ _CLASSIC_SIZE = 9
 
 
 def board_size(doc):
-    """(width, height); the app leaves both out of a classic 9x9 document."""
+    """(width, height), read as gridfind's boundary.py reads it: `width` (with
+    `height`), else `size` for a square board, else the classic 9x9 the app
+    leaves both out of. Raises ValueError when the cells do not fill it."""
     puzzle = doc["puzzle"]
-    return puzzle.get("width", _CLASSIC_SIZE), puzzle.get("height", _CLASSIC_SIZE)
+    if "width" in puzzle:
+        w = puzzle["width"]
+        h = puzzle.get("height", w)
+    else:
+        w = h = puzzle.get("size", _CLASSIC_SIZE)
+    if len(puzzle["cells"]) != w * h:
+        raise ValueError(
+            f"{len(puzzle['cells'])} cells do not match a {w}x{h} board; "
+            "refusing to guess the ring"
+        )
+    return w, h
 
 
 def empty_interior(doc):
