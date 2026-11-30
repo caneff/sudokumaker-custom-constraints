@@ -452,8 +452,10 @@ function boundCaps (size, lo, hi) {
 // skipped); otherwise each region is a house group alone, named after its
 // first cell. A board with no full house has none.
 //
-// Each is { label, houses, off, parts, supply }: its name in a message, how
-// many houses it is made of, its cells on no line, its parts and its supply.
+// Each is { label, houses, off, houseIds, parts, supply }: its name in a
+// message, how many houses it is made of, its cells on no line, the indexes of
+// its houses in `instance.offHouses` (each house's cells off every line, read
+// by `groupCount`), its parts and its supply.
 // A part is { at, pos, caps, sees }, one per line with cells in it: `at`
 // indexes `instance.groupLines`, `caps[t]` is the line's cap there, and for a
 // line the enumeration covers, `pos` masks its positions inside the house
@@ -528,8 +530,11 @@ function houseGroups (instance, puzzle, lo, hi) {
   const sees = lines.map(line => line.length <= enumerateMaxCells(digitCount) ? seenMasks({ line }, puzzle) : null)
   const highSets = lines.map((line, at) => sees[at] && lineHighSets(line.length, sees[at], lo, hi))
   // Every group is a union of disjoint full houses, so `groupCount` counts the
-  // free cells of each house once and sums them per group: `groupHouses[g]`
-  // indexes the group's houses in `offHouses`, the houses' cells off every line.
+  // free cells of each house once and sums them per group: a group's
+  // `houseIds` index its houses in `offHouses`, the houses' cells off every
+  // line. A house is one array, shared by every group that holds it, so the
+  // Map below finds it by identity; a copied house would only cost the sharing,
+  // never a wrong count.
   const houseIndex = new Map()
   const offHouses = []
   instance.houseGroups = sets.map(({ label, houseCells, cells }) => {
