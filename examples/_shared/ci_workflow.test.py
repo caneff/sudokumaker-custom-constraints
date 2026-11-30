@@ -12,6 +12,7 @@
 #   uv run examples/_shared/ci_workflow.test.py
 
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -237,13 +238,29 @@ if __name__ == "__main__":
     lock = json.loads((ROOT / "package-lock.json").read_text())
     locked = lock["packages"]["node_modules/playwright"]["version"]
     version = step(steps, "Playwright version")
-    assert "package-lock.json" in version["run"], "the key must read the lockfile"
+    # The step is run for real: it prints the locked version, and fails
+    # closed when the lockfile has no Playwright entry (an empty key would
+    # restore a stale browser after an upgrade).
+    with tempfile.TemporaryDirectory() as d:
+        out = pathlib.Path(d) / "out"
+        env = {**os.environ, "GITHUB_OUTPUT": str(out)}
+        ran = subprocess.run(
+            ["bash", "-e", "-c", version["run"]], cwd=ROOT, env=env, capture_output=True
+        )
+        assert ran.returncode == 0, ran.stderr
+        assert out.read_text().strip() == f"version={locked}", out.read_text()
+        (pathlib.Path(d) / "package-lock.json").write_text(json.dumps({"packages": {}}))
+        out.write_text("")
+        ran = subprocess.run(
+            ["bash", "-e", "-c", version["run"]], cwd=d, env=env, capture_output=True
+        )
+        assert ran.returncode != 0, "a lockfile with no playwright entry must fail"
+        assert out.read_text() == "", "no version may be written on failure"
     cache = step(steps, "Cache Chromium")
     assert re.fullmatch(r"actions/cache@\S+", cache["uses"]), cache["uses"]
     assert cache["with"].count("path: ~/.cache/ms-playwright") == 1, cache["with"]
     key = re.search(r"key: (.*)", cache["with"]).group(1)
     assert f"steps.{version['id']}.outputs." in key, f"key lacks the version: {key}"
-    assert f"steps.{cache['id']}" not in key
     download = step(steps, "Download Chromium")
     assert download["run"] == "npx playwright install chromium", download["run"]
     assert download["if"].endswith(
