@@ -74,3 +74,25 @@ backends find the board's one solution in the solver bundle.
   solver bundle.
 
 ## Timing
+
+**The catalog composition against this component, on the shipped board.**
+`just time` cannot run this comparison: its baseline is the committed link
+with the same component swapped, and the catalog backend registers no
+component of ours. So both links were built with `build_link.py` (`--catalog
+--out` for the baseline, the plain build for the candidate; the board,
+givens, drawings and rules text are the same, only the constraint's code
+differs) and timed with `just time-link <catalog> <candidate>`, 2026-11-30,
+3 reps, non-deterministic solve off. `just time-link` prints no verdict.
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | catalog_link.txt (a) vs index_lines_link.txt (b) cold | 0ms | 0ms | — | — |
+| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | catalog_link.txt (a) vs index_lines_link.txt (b) after-logical | 0ms | 0ms | — | — (BUSY load 16.7 > 16) |
+
+Both rows read 0 ms on both sides, so the two-row rule has no row to
+decide on: the app solves this board under the driver's 100 ms resolution
+with either backend. The after-logical row ran under the driver's busy-load
+warning; a busy machine can only add time, and neither side shows any.
+The app's search, counted in Node (`examples/_shared/bundle-search-count.mjs`,
+the app's default solver settings), reaches 1 branch point and 1 solution on
+either link.

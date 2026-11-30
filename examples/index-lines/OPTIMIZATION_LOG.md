@@ -5,7 +5,7 @@ numbers that decided it. Read this before trying a new one.
 
 | Variant | Kept / rejected | Mock-probe numbers | Real-app timing | Board + caveat | Commit |
 |---|---|---|---|---|---|
-| Base: exact support over the line's involutions, a walk memoised on the set of assigned positions; the pair rule above `EXACT_MAX_CELLS = 16`; one `DifferentDigitsComponent` per line beside it, in place of the catalog's L + 2 built-ins | kept (first slice) | soundness: 66 pools, 0 violations; exact against every involution on 14,000 states up to 7 cells | see README `## Timing` | ChinStrap's catalog board, 1-9 | #1054 |
+| Base: exact support over the line's involutions, a walk memoised on the set of assigned positions; the pair rule above `EXACT_MAX_CELLS = 16`; one `DifferentDigitsComponent` per line beside it, in place of the catalog's L + 2 built-ins | kept (first slice) | soundness: 62 pools, 0 violations; exact against every involution on 14,000 states up to 7 cells | `just time-link` against the catalog composition: 0 ms vs 0 ms on both rows; 1 branch point on either side (README `## Timing`) | ChinStrap's catalog board, 1-9 | #1054 |
 
 ## The exact-walk cutoff
 
