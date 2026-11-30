@@ -109,10 +109,10 @@ for file in [
 ]:
     suite(file, needs=[":data", ":js"])
 
-# The paired diagonal clue component, its main code and its soundness harness:
-# each reads the component files by path, and the component includes
-# `// #include ../_shared/paired-diagonal.js`.
-for file in ["paired-diagonal-component.test.mjs", "soundness-harness.mjs"]:
+# The paired diagonal clue component, its main code, its support cache and its
+# soundness harness: each reads the component files by path, and the component
+# includes `// #include ../_shared/paired-diagonal.js`.
+for file in ["paired-diagonal-component.test.mjs", "paired-diagonal-cache.test.mjs", "soundness-harness.mjs"]:
     suite(file, needs=[":data", ":js"])
 
 # Runs paired-diagonal.js in node and compares it with the CP-SAT pair model.

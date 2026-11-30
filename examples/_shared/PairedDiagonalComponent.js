@@ -26,7 +26,8 @@
 //!     states (running sum, count of each digit the clue names), the sum
 //!     capped one past the clue and each count one past its target, since
 //!     only "equal or not" matters. The states reachable from the start
-//!     meet the states that reach a final state of the role.
+//!     meet the states that reach a final state of the role. Each clue's
+//!     states and their transitions are tabulated once, in `setParams`.
 //!   longer  bounds: the sum's reachable minimum and maximum, and each named
 //!     digit's lowest and highest reachable count. Neither excludes the other
 //!     reading, so this keeps more than the exact walk; it never keeps less.
@@ -34,6 +35,12 @@
 //! README's Timing table): on diagonals of 7 to 9 cells the exact walk's state
 //! count costs the app more solve time than the pruning it buys, and caps 4 to 6
 //! tie on the clean rows, so the cap that keeps the most exact pruning won.
+//!
+//! Cost (#1055): each clue keeps its supports per candidate state of its
+//! cells, as Greatest Line's `lineSupport` does (#1018), since the search
+//! backtracks to states it has seen and `instance` outlives every search
+//! node. An `update` on the masks its last call left untouched, having
+//! removed nothing, returns at once: it is a function of those masks alone.
 //!
 //! Sound: the true filling is a filling of each clue in its true role, so each
 //! of its values is in that role's support, the true case is alive, and at a
@@ -43,8 +50,21 @@
 
 const EXACT_LENGTH_CAP = 6
 
+// The most candidate states one clue keeps its supports for (`supports`). A
+// full map is cleared. Greatest Line's cap, whose measurements are in
+// examples/greatest-line/OPTIMIZATION_LOG.md; an entry here is two masks per
+// cell, smaller than a line's.
+const SUPPORT_CACHE_MAX = 1024
+
+// The most entries a clue's transition table may hold; a clue past it takes
+// the bounds. A 9-cell diagonal of 1-29 with a 2-digit clue tabulates
+// 3 x 263 x 30 entries, far under it; only a clue naming four or more digits
+// at high counts comes near.
+const TABLE_MAX = 1 << 20
+
 const KILLER = 0
 const SAY = 1
+const BOTH = (1 << KILLER) | (1 << SAY)
 
 // DIGIT_COUNTS[v][d]: how many times decimal digit d is written in value v.
 // A value is at most 31 (a bit of the 32-bit candidate mask).
@@ -74,74 +94,107 @@ function valuesOf (mask) {
   return out
 }
 
-// Both roles' supports of one clue over `masks`, the candidates of its cells
-// in walking order: `[killer, say]`, each a mask per cell, or null where the
-// role has no filling.
-function supports (clue, masks) {
-  if (!clueParses(clue)) return [null, null]
-  return masks.length > EXACT_LENGTH_CAP ? boundsSupports(clue, masks) : exactSupports(clue, masks)
-}
-
-function exactSupports (clue, masks) {
+// One clue's walk, tabulated: `size` states, `next[state * width + v]` the
+// state after a cell of value v, and `roles[state]` the roles a diagonal
+// ending there fills. Null when the clue takes the bounds instead: it does
+// not parse, its diagonal is over the cap, or its table is over TABLE_MAX.
+// A state is one integer: the capped sum, then each capped count.
+function buildWalk (clue, length) {
+  if (!clueParses(clue) || length > EXACT_LENGTH_CAP) return null
+  const { minDigit, maxDigit } = helpers.digits
   const target = Number(clue)
   const named = namedCounts(clue)
-  const cells = masks.map(valuesOf)
-  let most = 0
-  for (const vs of cells) most += vs.length ? vs[vs.length - 1] : 0
-  // A state is one integer: the capped sum, then each capped count.
-  const sumCap = Math.min(target, most) + 1
-  const radices = [sumCap + 1, ...(named || []).map(n => n.count + 2)]
-  const step = (state, v) => {
-    let rest = state
-    let out = 0
-    let scale = 1
+  const counts = named || []
+  const radices = [Math.min(target, length * maxDigit) + 2, ...counts.map(n => n.count + 2)]
+  const size = radices.reduce((a, b) => a * b, 1)
+  const width = maxDigit + 1
+  if (size * width > TABLE_MAX) return null
+  const next = new Int32Array(size * width)
+  const roles = new Uint8Array(size)
+  const parts = new Array(radices.length)
+  for (let s = 0; s < size; s++) {
+    let rest = s
     for (let j = 0; j < radices.length; j++) {
-      const r = radices[j]
-      const add = j === 0 ? v : DIGIT_COUNTS[v][named[j - 1].digit]
-      out += Math.min(rest % r + add, r - 1) * scale
-      rest = Math.floor(rest / r)
-      scale *= r
-    }
-    return out
-  }
-  const roleOf = state => {
-    const isKiller = state % radices[0] === target
-    let isSay = named !== null
-    let rest = Math.floor(state / radices[0])
-    for (let j = 1; j < radices.length; j++) {
-      if (rest % radices[j] !== named[j - 1].count) isSay = false
+      parts[j] = rest % radices[j]
       rest = Math.floor(rest / radices[j])
     }
-    return (isKiller && !isSay ? 1 << KILLER : 0) | (isSay && !isKiller ? 1 << SAY : 0)
-  }
-  // Forward: the states reachable before each cell.
-  const reach = [new Set([0])]
-  for (const vs of cells) {
-    const next = new Set()
-    for (const s of reach[reach.length - 1]) for (const v of vs) next.add(step(s, v))
-    reach.push(next)
-  }
-  // Backward: the roles each reachable state can still end in, and the
-  // supports read off the transitions that keep a role.
-  let ends = new Map()
-  for (const s of reach[cells.length]) ends.set(s, roleOf(s))
-  const out = [masks.map(() => 0), masks.map(() => 0)]
-  for (let i = cells.length - 1; i >= 0; i--) {
-    const here = new Map()
-    for (const s of reach[i]) {
-      let roles = 0
-      for (const v of cells[i]) {
-        const r = ends.get(step(s, v))
-        if (r & (1 << KILLER)) out[KILLER][i] |= 1 << v
-        if (r & (1 << SAY)) out[SAY][i] |= 1 << v
-        roles |= r
+    const isKiller = parts[0] === target
+    const isSay = named !== null && counts.every((n, j) => parts[j + 1] === n.count)
+    roles[s] = (isKiller && !isSay ? 1 << KILLER : 0) | (isSay && !isKiller ? 1 << SAY : 0)
+    for (let v = minDigit; v <= maxDigit; v++) {
+      let t = 0
+      let scale = 1
+      for (let j = 0; j < radices.length; j++) {
+        const add = j === 0 ? v : DIGIT_COUNTS[v][counts[j - 1].digit]
+        t += Math.min(parts[j] + add, radices[j] - 1) * scale
+        scale *= radices[j]
       }
-      here.set(s, roles)
+      next[s * width + v] = t
+    }
+  }
+  return { size, width, next, roles }
+}
+
+// The supports of one side's clue over `masks`, the candidates of its cells
+// in walking order, for the roles in the bit set `wanted`: `[killer, say]`,
+// each a mask per cell, or null where the role has no filling or is not
+// wanted. Kept per candidate state (the file header's Cost).
+function supports (instance, side, masks, wanted) {
+  const { clue, walk, cache } = instance.sides[side]
+  const key = `${wanted}:${masks.join()}`
+  let found = cache.get(key)
+  if (found === undefined) {
+    if (cache.size >= SUPPORT_CACHE_MAX) cache.clear()
+    if (!clueParses(clue)) found = [null, null]
+    else if (walk !== null) found = walkSupports(walk, masks, wanted)
+    else {
+      const both = boundsSupports(clue, masks)
+      found = [KILLER, SAY].map(role => (wanted & (1 << role) ? both[role] : null))
+    }
+    cache.set(key, found)
+  }
+  return found
+}
+
+// The exact walk over a clue's table. Forward: the states reachable before
+// each cell. Backward: the wanted roles each reachable state can still end
+// in, and the supports read off the transitions that keep a role.
+function walkSupports (walk, masks, wanted) {
+  const { size, width, next, roles } = walk
+  const n = masks.length
+  const cells = masks.map(valuesOf)
+  const seen = new Uint8Array(size * (n + 1))
+  const layers = [[0]]
+  seen[0] = 1
+  for (let i = 0; i < n; i++) {
+    const layer = []
+    const at = (i + 1) * size
+    for (const s of layers[i]) {
+      for (const v of cells[i]) {
+        const t = next[s * width + v]
+        if (seen[at + t] === 0) { seen[at + t] = 1; layer.push(t) }
+      }
+    }
+    layers.push(layer)
+  }
+  let ends = new Uint8Array(size)
+  for (const s of layers[n]) ends[s] = roles[s] & wanted
+  const out = [new Array(n).fill(0), new Array(n).fill(0)]
+  for (let i = n - 1; i >= 0; i--) {
+    const here = new Uint8Array(size)
+    for (const s of layers[i]) {
+      let r = 0
+      for (const v of cells[i]) {
+        const e = ends[next[s * width + v]]
+        if (e & (1 << KILLER)) out[KILLER][i] |= 1 << v
+        if (e & (1 << SAY)) out[SAY][i] |= 1 << v
+        r |= e
+      }
+      here[s] = r
     }
     ends = here
   }
-  const startRoles = ends.get(0)
-  return [KILLER, SAY].map(role => (startRoles & (1 << role) ? out[role] : null))
+  return [KILLER, SAY].map(role => (ends[0] & (1 << role) ? out[role] : null))
 }
 
 // Keep at each cell the values v that leave the rest able to make up `need`:
@@ -175,20 +228,23 @@ function boundsSupports (clue, masks) {
   return [killer, toMasks(say)]
 }
 
-// One case's kept mask per cell, or null when the case is dead.
+// One case's kept mask per cell, or null when the case is dead. At a
+// crossing each re-walk asks for the one role its case needs.
 function caseKeeps (instance, masksA, masksB, roleA, roleB, baseA, baseB) {
-  const { clueA, cellsA, clueB, cellsB, shared } = instance
+  const { shared } = instance
+  const cellsA = instance.sides[0].cells
+  const cellsB = instance.sides[1].cells
   let suppA = baseA[roleA]
   let suppB = baseB[roleB]
   if (suppA === null || suppB === null) return null
   if (shared.length > 0) {
     const cutA = masksA.slice()
     for (const [i, j] of shared) cutA[i] &= suppB[j]
-    suppA = supports(clueA, cutA)[roleA]
+    suppA = supports(instance, 0, cutA, 1 << roleA)[roleA]
     if (suppA === null) return null
     const cutB = masksB.slice()
     for (const [i, j] of shared) cutB[j] &= suppA[i]
-    suppB = supports(clueB, cutB)[roleB]
+    suppB = supports(instance, 1, cutB, 1 << roleB)[roleB]
     if (suppB === null) return null
   }
   const keeps = new Map()
@@ -207,6 +263,9 @@ function setParams (instance, clueA, cellsA, clueB, cellsB) {
   instance.cellsA = cellsA
   instance.clueB = clueB
   instance.cellsB = cellsB
+  // Per clue, fixed for the solve: its walk's table, and its supports cache.
+  instance.sides = [[clueA, cellsA], [clueB, cellsB]].map(([clue, cells]) =>
+    ({ clue, cells, walk: buildWalk(clue, cells.length), cache: new Map() }))
   // Geometry, fixed for the solve: the (index in A, index in B) of each cell
   // the two diagonals share.
   instance.shared = []
@@ -214,11 +273,14 @@ function setParams (instance, clueA, cellsA, clueB, cellsB) {
 }
 
 function * update (instance, puzzle) {
-  const { clueA, cellsA, clueB, cellsB } = instance
+  const { cellsA, cellsB } = instance
   const masksA = cellsA.map(c => puzzle.getCandidatesBitMask(c))
   const masksB = cellsB.map(c => puzzle.getCandidatesBitMask(c))
-  const baseA = supports(clueA, masksA)
-  const baseB = supports(clueB, masksB)
+  // The masks of the last call that removed nothing (the file header's Cost).
+  const state = `${masksA.join()}|${masksB.join()}`
+  if (state === instance.idle) return
+  const baseA = supports(instance, 0, masksA, BOTH)
+  const baseB = supports(instance, 1, masksB, BOTH)
   const keep = new Map()
   let alive = false
   for (const [roleA, roleB] of [[KILLER, SAY], [SAY, KILLER]]) {
@@ -231,10 +293,12 @@ function * update (instance, puzzle) {
     yield puzzle.stop(`neither clue of ${instance.name} can be the little killer with the other the look-and-say clue`)
     return
   }
+  let removed = false
   for (const [c, mask] of keep) {
     const now = puzzle.getCandidatesBitMask(c)
-    if ((now & mask) !== now) yield puzzle.filterCandidatesInCell(mask, c)
+    if ((now & mask) !== now) { removed = true; yield puzzle.filterCandidatesInCell(mask, c) }
   }
+  if (!removed) instance.idle = state
 }
 
 function validate (instance, puzzle) {
