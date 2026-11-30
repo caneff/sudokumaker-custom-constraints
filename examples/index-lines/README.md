@@ -34,9 +34,9 @@ constraint does not draw them from its input.
 `main.js` takes one custom-constraint group per line, its cells listed from
 the start, and for each line registers:
 
-- a built-in `DifferentDigitsComponent` over the line: the line's cells form
-  one exclusion group, which a custom component cannot declare. At a line as
-  long as the digit count the built-in becomes a `HouseComponent`.
+- a built-in `DifferentDigitsComponent` over the line, which makes the line
+  a house: a custom component cannot say which cells see each other. At a
+  line as long as the digit count the built-in becomes a `HouseComponent`.
 - one `IndexLinesComponent`. Its `update` lists every involution of 1..L the
   candidates allow and keeps exactly the candidates those involutions use;
   no involution stops the branch. It walks partial involutions (the lowest
@@ -66,8 +66,9 @@ backends find the board's one solution in the solver bundle.
   top digit over the ranges 1-9, 0-8, 1-16 and 1-29; and the exact walk
   against every involution on random states up to 7 cells.
 - `update-strength.test.mjs`: never weaker than `.golden/IndexLinesComponent.floor.js`.
-- `index-lines.test.mjs`: hand-worked states, the witness among them, and
-  `validate`.
+- `index-lines.test.mjs`: hand-worked states and `validate`. On the witness
+  the component stops the branch, while the catalog's built-ins, run by the
+  solver bundle itself, neither prune it nor fail.
 - `backend.test.mjs`: what `main.js` registers, and the lines it refuses.
 - `index_model.test.py`: the CP-SAT model against the rule as stated.
 - `build_link.test.py`, `end-to-end.test.mjs`: the board, the link and the

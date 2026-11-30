@@ -13,8 +13,10 @@ const helpers = digits => ({
   digits,
   naming: { getLineName: (label, cells) => `the ${label} from ${cells[0]} to ${cells.at(-1)}` }
 })
-const run = (groups, digits = { minDigit: 1, maxDigit: 9 }) => {
-  const puzzle = mockRegistrar()
+// Run main.js on `groups` (cell lists) and return what it registered, as
+// [constructor, ...args]. `puzzle` is the registrar, for a caller that reads
+// it after a throw.
+const run = (groups, digits = { minDigit: 1, maxDigit: 9 }, puzzle = mockRegistrar()) => {
   runBackend(SRC, { puzzle, helpers: helpers(digits), input: { groups: groups.map(cells => ({ cells, value: '' })) } })
   return puzzle.registered.map(c => [c.ctor, ...c.args])
 }
@@ -33,10 +35,9 @@ assert.deepStrictEqual(run([[30, 31, 32], [9, 0]]), [
 assert.strictEqual(run([Array.from({ length: 9 }, (_, i) => i)]).length, 2)
 const ten = Array.from({ length: 10 }, (_, i) => i)
 const tooLong = /the index line from 0 to 9 has 10 cells, but the digits 1-10 are not all in the range 1-9/
-assert.throws(() => run([[20, 21], ten]), tooLong)
 {
   const puzzle = mockRegistrar()
-  assert.throws(() => runBackend(SRC, { puzzle, helpers: helpers({ minDigit: 1, maxDigit: 9 }), input: { groups: [{ cells: [20, 21] }, { cells: ten }] } }), tooLong)
+  assert.throws(() => run([[20, 21], ten], undefined, puzzle), tooLong)
   assert.deepStrictEqual(puzzle.registered, [], 'a refused build registers nothing')
 }
 // The positions start at 1: a range of 0-8 holds lines of up to 8 cells, and

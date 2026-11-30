@@ -30,11 +30,15 @@ def build_model(lines, givens=()):
     return m, x
 
 
-def unique_solution(lines, givens, limit=60):
+# CP-SAT's time limit, in seconds, for each solve of the uniqueness proof.
+LIMIT = 60
+
+
+def unique_solution(lines, givens):
     """The board's one solution as {(row, column): digit}, or None when it has
     none or several. Raises TimeoutError on no verdict."""
     m, x = build_model(lines, givens)
-    first, unique = solve_unique(m, x, limit)
+    first, unique = solve_unique(m, x, LIMIT)
     return first if unique else None
 
 
@@ -48,4 +52,3 @@ def prove_recorded(lines, givens, grid):
     solution = unique_solution(lines, givens)
     assert solution is not None, "the board is not uniquely solvable"
     assert rows_of(solution) == grid, "the gen JSON's grid is not the board's solution"
-    return solution

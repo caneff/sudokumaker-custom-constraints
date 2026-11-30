@@ -23,13 +23,11 @@
 //! A line longer than EXACT_MAX_CELLS gets the pair rule instead: cell i keeps
 //! digit j only if cell j keeps digit i, every digit outside 1..L goes, and a
 //! placed cell i = j places cell j = i. Every involution keeps those, so the
-//! pass is sound. It is as strong as the catalog's composition (one
-//! IndexComponent per cell, docs/research/2026-11-30-index-lines-prior-art.md),
-//! and the exact walk keeps a subset of what it keeps.
+//! pass is sound, and the exact walk keeps a subset of what it keeps.
 //!
-//! The line's cells see each other through a DifferentDigitsComponent that
-//! main.js registers beside this one: a custom component cannot declare an
-//! exclusion group.
+//! The line's cells see each other: main.js makes the line a house with a
+//! DifferentDigitsComponent beside this one, since a custom component cannot
+//! say which cells see each other.
 
 // The longest line the exact walk takes. It visits at most 2^L sets of
 // assigned positions, and its memo is one byte per set, 64 KB at 16 cells.
@@ -41,19 +39,24 @@ function getAffectedCells (line) {
   return line
 }
 
+// `memo` is the exact walk's scratch, one byte per set of assigned positions,
+// allocated once here so `update` allocates none of it. It is cleared at the
+// start of each walk and the walk ends before `update` yields, so the search
+// nodes that share this instance never see each other's entries.
 function setParams (instance, line) {
   instance.line = line
+  instance.memo = line.length <= EXACT_MAX_CELLS ? new Uint8Array(1 << line.length) : null
 }
 
 // For each position, the digits some involution allowed by `cand` gives it
 // (bit d = digit d), or null when no involution fits. `cand[i]` is cell i's
-// candidate mask, already cut to 1..L.
-function involutionSupport (cand) {
+// candidate mask, already cut to 1..L; `memo` is the instance's scratch.
+function involutionSupport (cand, memo) {
   const n = cand.length
   const full = (1 << n) - 1
   const keep = new Array(n).fill(0)
   // 0 unknown, 1 completable, 2 not, per set of assigned positions.
-  const memo = new Uint8Array(1 << n)
+  memo.fill(0)
   const completes = used => {
     if (used === full) return true
     if (memo[used] !== 0) return memo[used] === 1
@@ -103,7 +106,7 @@ function * update (instance, puzzle) {
   // Digits 1..n: bits 1..n.
   const range = ((1 << n) - 1) << 1
   const cand = line.map(c => puzzle.getCandidatesBitMask(c) & range)
-  const keep = n <= EXACT_MAX_CELLS ? involutionSupport(cand) : pairSupport(cand)
+  const keep = n <= EXACT_MAX_CELLS ? involutionSupport(cand, instance.memo) : pairSupport(cand)
   if (keep === null) {
     yield puzzle.stop(`no involution of 1..${n} fits ${instance.name}`, line)
     return

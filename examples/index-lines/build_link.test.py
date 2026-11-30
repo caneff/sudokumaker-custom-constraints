@@ -12,6 +12,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "_shared"))
 sys.path.insert(0, str(HERE))
 
+import build_link
 from build_link import (
     CATALOG_BACKEND,
     CONSTRAINT_NAME,
@@ -38,24 +39,18 @@ def raises(fn, phrase):
         raise AssertionError(f"expected a failure naming {phrase!r}")
 
 
-def involution(digits):
-    return all(
-        1 <= d <= len(digits) and digits[d - 1] == i + 1 for i, d in enumerate(digits)
-    )
-
-
 if __name__ == "__main__":
     grid, lines, givens = read_gen(GEN)
     cells = {(r, c): int(grid[r][c]) for r in range(N) for c in range(N)}
 
     # The catalog board: 5 lines of 8, 5, 6, 6 and 4 cells, no cell on two,
-    # 12 givens, and the solution keeping the rule on each line.
+    # and 12 givens. That the solution keeps the rule on each line is the
+    # model's to say (index_model.py, held to the rule by index_model.test.py),
+    # and the uniqueness proof below asks it.
     assert [len(line) for line in lines] == [8, 5, 6, 6, 4]
     used = [cell for line in lines for cell in line]
     assert len(used) == len(set(used)), "two lines share a cell"
     assert len(givens) == 12
-    for line in lines:
-        assert involution([cells[cell] for cell in line]), f"the rule breaks on {line}"
 
     assert unique_solution(lines, givens) == cells, "not the board's one solution"
     assert unique_solution([], givens) is None, "plain sudoku alone is unique"
@@ -141,4 +136,19 @@ if __name__ == "__main__":
     ]
     marks[0] = [marks[0][0] + 1, marks[0][1]]
     raises(lambda: check(encode_link(bad), bad), "diamond")
+
+    # write() checks what it builds before it writes, in both modes: a build
+    # that returns the misplaced-diamond board is refused, and nothing lands.
+    real_build = build_link.build
+    build_link.build = lambda catalog=False: (encode_link(bad), bad)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            for catalog in (False, True):
+                out = pathlib.Path(tmp) / f"out-{catalog}.txt"
+                raises(
+                    lambda o=out, c=catalog: build_link.write(o, catalog=c), "diamond"
+                )
+                assert not out.exists(), "write() wrote a link its check refused"
+    finally:
+        build_link.build = real_build
     print("PASS")
