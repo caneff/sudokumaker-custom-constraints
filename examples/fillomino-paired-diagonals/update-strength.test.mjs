@@ -1,8 +1,9 @@
 // Strength check for the shared PairedDiagonalComponent, as this example uses
 // it: on the diagonals of this board's own pairs, over the digits 1 to 29. The
-// current component must never prune LESS than the floor. The floor is the
-// 9x9 example's frozen copy (../paired-diagonals/.golden/): the component has
-// one floor, and moving it there moves it here.
+// current component must never prune LESS than the floor. The floor is a frozen
+// copy in this example's `.golden/`, the same file the 9x9 example freezes (the
+// sandbox holds no git history, docs/pants.md); raising the component's floor
+// replaces both copies in the same commit.
 
 import { join } from 'path'
 import { construct, fixpoint, installGlobals, makeIo, makeRng, randomCandidates, strengthSweep } from '../_shared/harness-lib.mjs'
@@ -10,7 +11,7 @@ import { cap, linkDocument, registeredPairs, solution } from './fixture.mjs'
 
 const HERE = import.meta.dirname
 const { load } = makeIo(join(HERE, '..', '_shared'))
-const { load: loadGolden } = makeIo(join(HERE, '..', 'paired-diagonals', '.golden'))
+const { load: loadGolden } = makeIo(join(HERE, '.golden'))
 
 installGlobals(1, cap) // the component reads helpers.digits at load time
 
