@@ -1,13 +1,14 @@
 // Strength check for the shared PairedDiagonalComponent, as this example uses
 // it: on the diagonals of this board's own pairs. The current component must
-// never prune LESS than the commit that introduced it.
+// never prune LESS than the floor.
 //
-// The component lives in `_shared`, not here, so the floor is pinned at the
-// commit that shipped it, as house-gac's is (docs/example-layout.md): a frozen
-// copy in this example's `.golden/`, named for the commit, with its
-// `// #include` already spliced in, since a copy under `.golden/` has no
-// `_shared/` beside it. Raising the floor means replacing that copy in the
-// same commit as the stronger component.
+// The component lives in `_shared`, not here, so the floor is a frozen copy in
+// this example's `.golden/`, with its `// #include` already spliced in, since
+// a copy under `.golden/` has no `_shared/` beside it. It is named `.floor.js`
+// because it landed in the same PR as the length cap it freezes (#1047): the
+// first version, with every diagonal exact (cap 9), prunes more but solved this
+// board 3x to 4x slower, so the cap of 4 is the floor. Replacing the copy in
+// the same commit as a change to the component is how the floor moves.
 
 import { join } from 'path'
 import { construct, fixpoint, installGlobals, makeIo, makeRng, randomCandidates, strengthSweep } from '../_shared/harness-lib.mjs'
@@ -19,9 +20,8 @@ const { load: loadGolden } = makeIo(join(HERE, '.golden'))
 
 installGlobals(1, 9) // the component reads helpers.digits at load time
 
-const REF_COMMIT = '8c2f0dd'
 const cur = load('PairedDiagonalComponent.js')
-const ref = loadGolden(`PairedDiagonalComponent.${REF_COMMIT}.js`)
+const ref = loadGolden('PairedDiagonalComponent.floor.js')
 
 const { rnd } = makeRng(1047)
 const pairs = registeredPairs(linkDocument().mine.input.groups)
