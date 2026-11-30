@@ -4,7 +4,7 @@ The second puzzle of spec #1043 (#1048): a fillomino on a 9-wide, 7-high board
 with 4 pairs of diagonal clues (8 arrows) and 11 givens, digits 1 to 29
 (`PUZZLE_LINK.txt` holds the full link):
 
-https://sudokumaker.app/p/9b98tDK8wd
+https://sudokumaker.app/p/FN9g8fLPhW
 
 It exercises what the 9x9 board (`examples/paired-diagonals/`) cannot:
 
@@ -67,16 +67,18 @@ The short link opens in sudokumaker.app (v2026.11.08-800383e): a 9x7 board, the
 11 givens, and 8 arrows with their values (13, 31, 41, 42) drawn outside the
 grid, each pointing along its diagonal. "Find all solutions and valid
 candidates" on the recorded app (v2026.10.05-a3aef4c, `app-solve.mjs`) reports
-`[unique]`: first solution 4.0 s, uniqueness 0.9 s. Minted 2026-11-30 from the
-committed `PUZZLE_LINK.txt` with the `sm-link` skill.
+`[unique]`: first solution 3.0 s, uniqueness 0.7 s. Minted 2026-11-30 from the
+committed `PUZZLE_LINK.txt` with the `sm-link` skill, after the link was rebuilt
+on the component of #1057 (an earlier mint of the pre-#1057 link is superseded).
 
 ## Timing
 
 `just time fillomino-paired-diagonals`, 3 reps, non-deterministic solve off,
 logic steps none, the recorded app v2026.10.05-a3aef4c, the committed link
-against itself (no candidate, so the rows are the baseline):
+against itself (no candidate, so the rows are the baseline), re-taken after
+the component changed in #1057:
 
 | Date | App | Example | Median | | | |
 | --- | --- | --- | --- | --- | --- | --- |
-| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | fillomino-paired-diagonals | 3900 ms | — | — | BASELINE |
-| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | fillomino-paired-diagonals after-logical | 5200 ms | — | — | BASELINE |
+| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | fillomino-paired-diagonals | 3700 ms | — | — | BASELINE |
+| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | fillomino-paired-diagonals after-logical | 3800 ms | — | — | BASELINE |
