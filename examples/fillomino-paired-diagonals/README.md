@@ -66,7 +66,9 @@ finishes in 2259 branch points (`bundle-search-count.mjs`, default settings).
 The short link opens in sudokumaker.app (v2026.11.08-800383e): a 9x7 board, the
 11 givens, and 8 arrows with their values (13, 31, 41, 42) drawn outside the
 grid, each pointing along its diagonal. "Find all solutions and valid
-candidates" on the recorded app (v2026.10.05-a3aef4c, `app-solve.mjs`) reports
+candidates" on that live app reports "unique" (first solution 4.6 s, uniqueness
+1.1 s, logic steps none, non-deterministic solve off, read by `app-session.mjs`'s
+`solveOpen`). On the recorded app (v2026.10.05-a3aef4c, `app-solve.mjs`) reports
 `[unique]`: first solution 3.0 s, uniqueness 0.7 s. Minted 2026-11-30 from the
 committed `PUZZLE_LINK.txt` with the `sm-link` skill, after the link was rebuilt
 on the component of #1057 (an earlier mint of the pre-#1057 link is superseded).
