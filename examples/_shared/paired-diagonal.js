@@ -21,8 +21,11 @@
 //   pairReading          one clue satisfies only the sum reading, the other
 //                        only the look-and-say reading, either way round.
 
+// No regex literal: the link builder's minifier cannot tell one from a division.
 function clueParses (clue) {
-  return /^[0-9]+$/.test(clue)
+  if (clue.length === 0) return false
+  for (const ch of clue) if (ch < '0' || ch > '9') return false
+  return true
 }
 
 function littleKillerReading (clue, values) {
