@@ -5,7 +5,9 @@
 // `update` yields exactly what a fresh instance yields on that state, and a
 // revisited state is answered without enumerating again. A pool larger than
 // the cache runs the same walk through evictions, and a state the full cache
-// dropped is enumerated again.
+// dropped is enumerated again. The grouped count's filtered-support cache is
+// checked on the threshold, and both caches on the 1-29 range, where a mask
+// spans 30 bits and two states can differ only above digit 15.
 // Run: node examples/greatest-line/support-cache.test.mjs
 
 import assert from 'assert'
@@ -96,5 +98,40 @@ for (const [lo, hi] of [[1, 9], [0, 8]]) {
     assert.deepStrictEqual(got, want, `t = ${t}: the cached filtered support equals a fresh one`)
   }
   assert.notDeepStrictEqual(filtering.filteredSupport(part, cand, 1, 4, 1).keep, filtering.filteredSupport(part, cand, 1, 5, 1).keep, 't = 4 and t = 5 filter differently here, so the check can tell them apart')
+}
+// 1-29 is the shipped range: a mask there spans 30 bits, and the cache key
+// must tell two states apart that differ only in a digit above 15. A 6-cell
+// line is past the enumeration cutoff at 29 digits, so only the answers are
+// compared, through the same walk (the enumeration count does not apply).
+installGlobals(1, 29)
+walk('1-29 within the cap', statePool(40, 1, 29), 400)
+walk('1-29 past the cap', statePool(CAP + 5, 1, 29), 3 * (CAP + 5))
+// The filtered-support cache has its own key: the same pair, one part.
+{
+  const filtering = load('GreatestLineComponent.js', ['filteredSupport', 'enumerateSupport'])
+  const low = (1 << 15) - 2
+  const sees = [0b11110, 0b11101, 0b11011, 0b10111, 0b01111]
+  const part = { pos: 0b11111, sees }
+  const states = [[low, low, low, low, low], [low | (1 << 20), low, low, low, low]]
+  // Fresh answers, taken before the cache sees either state.
+  const want = states.map(cand => filtering.enumerateSupport(cand, sees, 1, { pos: part.pos, t: 20, count: 1 }).keep)
+  for (const k of [0, 1, 0]) {
+    assert.deepStrictEqual(filtering.filteredSupport(part, states[k], 1, 20, 1).keep, want[k], `state ${k}: the cached filtered support equals a fresh one`)
+  }
+  assert.notDeepStrictEqual(want[0], want[1], 'the two states differ in filtered support, so the check can tell them apart')
+}
+// The collision a random pool rarely draws: two states equal in every digit
+// below 16 and different above. A key that dropped the high half would answer
+// the second with the first's support.
+{
+  const bound = load('GreatestLineComponent.js', ['lineSupport', 'boundSupport'])
+  const low = (1 << 15) - 2
+  const base = [low, low, low, low, low]
+  const wide = [low | (1 << 29), low, low, low, low]
+  const inst = { line: [0, 1, 2, 3, 4] }
+  for (const cand of [base, wide, base]) {
+    assert.deepStrictEqual(bound.lineSupport(inst, null, cand, 1, 29), bound.boundSupport(cand), `states ${cand[0]}: the cached support equals a fresh one`)
+  }
+  assert.notDeepStrictEqual(bound.boundSupport(base), bound.boundSupport(wide), 'the two states differ in support, so the check can tell them apart')
 }
 console.log('PASS')

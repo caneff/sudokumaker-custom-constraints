@@ -297,6 +297,15 @@ function lineHouses (instance, puzzle, digitCount) {
   return instance.houses
 }
 
+// An exact string key for a list of candidate masks, two characters a mask
+// (a mask holds at most 30 digits, so 15 bits per half): cheaper than
+// `join()`, which converts every number to decimal text.
+function maskKey (masks) {
+  let key = ''
+  for (const m of masks) key += String.fromCharCode(m & 0x7fff, m >>> 15)
+  return key
+}
+
 function bitCount (mask) {
   let n = 0
   for (; mask !== 0; mask &= mask - 1) n++
@@ -326,14 +335,23 @@ function * houseHighDigits (houses, line, keep, asG, puzzle, lo, hi) {
       if (asG[i] & high) gHigh = true
     }
     const k = Math.min(canHigh, gHigh ? 2 : 1)
-    const free = rest.filter(cell => puzzle.getCandidatesBitMask(cell) & high)
-    if (free.length < need - k) {
+    // One read of each cell's mask; the cells that can be high are only
+    // listed when the house forces them.
+    const owed = need - k
+    const masks = new Array(rest.length)
+    let free = 0
+    for (let j = 0; j < rest.length; j++) {
+      masks[j] = puzzle.getCandidatesBitMask(rest[j])
+      if (masks[j] & high) free++
+    }
+    if (free < owed) {
       yield puzzle.stop(`${helpers.naming.getCageName('Greatest Line', line)} leaves a house short of high digits`)
       return
     }
-    if (free.length > need - k) continue
-    for (const cell of free) {
-      const change = removal(puzzle, puzzle.getCandidatesBitMask(cell) & ~high, cell)
+    if (free > owed) continue
+    for (let j = 0; j < rest.length; j++) {
+      if (!(masks[j] & high)) continue
+      const change = removal(puzzle, masks[j] & ~high, rest[j])
       if (change) yield change
     }
   }
@@ -434,8 +452,10 @@ function boundCaps (size, lo, hi) {
 // skipped); otherwise each region is a house group alone, named after its
 // first cell. A board with no full house has none.
 //
-// Each is { label, houses, off, parts, supply }: its name in a message, how
-// many houses it is made of, its cells on no line, its parts and its supply.
+// Each is { label, houses, off, houseIds, parts, supply }: its name in a
+// message, how many houses it is made of, its cells on no line, the indexes of
+// its houses in `instance.offHouses` (each house's cells off every line, read
+// by `groupCount`), its parts and its supply.
 // A part is { at, pos, caps, sees }, one per line with cells in it: `at`
 // indexes `instance.groupLines`, `caps[t]` is the line's cap there, and for a
 // line the enumeration covers, `pos` masks its positions inside the house
@@ -458,16 +478,17 @@ function houseGroups (instance, puzzle, lo, hi) {
 
   const sets = []
   const seen = new Set()
-  const add = (label, houses, cells) => {
+  const add = (label, houseCells) => {
+    const cells = houseCells.flat()
     const key = [...cells].sort((a, b) => a - b).join()
     if (seen.has(key)) return
     seen.add(key)
-    sets.push({ label, houses, cells })
+    sets.push({ label, houseCells, cells })
   }
   const runs = (houses, one, many) => {
     for (let a = 0; a < houses.length; a++) {
       for (let b = a; b < houses.length && houses[b]; b++) {
-        add(a === b ? `${one} ${a + 1}` : `${many} ${a + 1}-${b + 1}`, b - a + 1, houses.slice(a, b + 1).flat())
+        add(a === b ? `${one} ${a + 1}` : `${many} ${a + 1}-${b + 1}`, houses.slice(a, b + 1))
       }
     }
   }
@@ -483,10 +504,10 @@ function houseGroups (instance, puzzle, lo, hi) {
         if (!bySpan.has(key)) bySpan.set(key, [])
         bySpan.get(key).push(cells)
       }
-      for (const [key, boxes] of bySpan) if (boxes.length > 1) add(`boxes in ${kind} ${key}`, boxes.length, boxes.flat())
+      for (const [key, boxes] of bySpan) if (boxes.length > 1) add(`boxes in ${kind} ${key}`, boxes)
     }
   } else {
-    for (const cells of regions) add(helpers.naming.getCageName('region', cells), 1, cells)
+    for (const cells of regions) add(helpers.naming.getCageName('region', cells), [cells])
   }
   // Scattered groups (#1019): any set of rows, of columns or of regions holds
   // every digit once per house, consecutive or not. A set already added as a
@@ -500,7 +521,7 @@ function houseGroups (instance, puzzle, lo, hi) {
     [regionList, names => names.join(' and ')]
   ]) {
     for (const subset of subsets(list, 2, SCATTER_MAX_HOUSES)) {
-      add(label(subset.map(h => h.name)), subset.length, subset.flatMap(h => h.cells))
+      add(label(subset.map(h => h.name)), subset.map(h => h.cells))
     }
   }
 
@@ -508,7 +529,23 @@ function houseGroups (instance, puzzle, lo, hi) {
   const onLine = new Set(lines.flat())
   const sees = lines.map(line => line.length <= enumerateMaxCells(digitCount) ? seenMasks({ line }, puzzle) : null)
   const highSets = lines.map((line, at) => sees[at] && lineHighSets(line.length, sees[at], lo, hi))
-  instance.houseGroups = sets.map(({ label, houses, cells }) => {
+  // Every group is a union of disjoint full houses, so `groupCount` counts the
+  // free cells of each house once and sums them per group: a group's
+  // `houseIds` index its houses in `offHouses`, the houses' cells off every
+  // line. A house is one array, shared by every group that holds it, so the
+  // Map below finds it by identity; a copied house would only cost the sharing,
+  // never a wrong count.
+  const houseIndex = new Map()
+  const offHouses = []
+  instance.houseGroups = sets.map(({ label, houseCells, cells }) => {
+    const houseIds = houseCells.map(house => {
+      if (!houseIndex.has(house)) {
+        houseIndex.set(house, offHouses.length)
+        offHouses.push(house.filter(c => !onLine.has(c)))
+      }
+      return houseIndex.get(house)
+    })
+    const houses = houseCells.length
     const inGroup = new Set(cells)
     const parts = []
     const supply = new Array(hi + 1).fill(0)
@@ -527,8 +564,9 @@ function houseGroups (instance, puzzle, lo, hi) {
       for (let t = lo; t <= hi; t++) supply[t] += caps[t]
       parts.push({ at, pos, caps, sees: sees[at] })
     })
-    return { label, houses, off: cells.filter(c => !onLine.has(c)), parts, supply }
+    return { label, houses, off: cells.filter(c => !onLine.has(c)), houseIds, parts, supply }
   })
+  instance.offHouses = offHouses
   instance.groupLines = lines
   return instance.houseGroups
 }
@@ -551,7 +589,7 @@ function subsets (list, least, most) {
 // geometry), so each part keeps it per such state in a map capped and cleared
 // like `lineSupport`'s, for the same reason: the search revisits states.
 function filteredSupport (part, cand, lo, t, count) {
-  const key = t + ':' + count + ':' + cand.join()
+  const key = t + ':' + count + ':' + maskKey(cand)
   part.filtered ??= new Map()
   let support = part.filtered.get(key)
   if (support === undefined) {
@@ -595,14 +633,23 @@ function * groupCount (instance, puzzle) {
   if (sig === instance.sig) return
   const top = masks.map(highBit)
   let changed = false
-  for (const { label, houses, off, parts, supply } of groups) {
+  // houseReach[h * stride + t]: the free cells of house h that can still hold
+  // t or more. One buffer, kept on the instance and refilled each sweep.
+  const stride = hi + 2
+  const { offHouses } = instance
+  const houseReach = instance.houseReach ??= new Int32Array(offHouses.length * stride)
+  houseReach.fill(0)
+  for (let h = 0; h < offHouses.length; h++) {
+    const base = h * stride
+    for (const cell of offHouses[h]) houseReach[base + top[cell]]++
+    for (let t = hi - 1; t >= lo; t--) houseReach[base + t] += houseReach[base + t + 1]
+  }
+  for (const { label, houses, off, houseIds, parts, supply } of groups) {
     const needs = `${label} ${houses > 1 ? 'need' : 'needs'}`
-    const reach = new Array(hi + 2).fill(0)
-    for (const cell of off) reach[top[cell]]++
-    for (let t = hi - 1; t >= lo; t--) reach[t] += reach[t + 1]
     for (let t = lo + 1; t <= hi; t++) {
       const demand = houses * (hi - t + 1)
-      const most = supply[t] + reach[t]
+      let most = supply[t]
+      for (let i = 0; i < houseIds.length; i++) most += houseReach[houseIds[i] * stride + t]
       if (most < demand) {
         yield puzzle.stop(`${needs} ${demand} digits of ${t} or more; the lines and free cells can hold at most ${most}`)
         return
@@ -642,7 +689,7 @@ function * groupCount (instance, puzzle) {
 // every search node (docs/component-contract.md), so a revisit is answered
 // from the map. A full map is cleared.
 function lineSupport (instance, puzzle, cand, lo, hi) {
-  const key = cand.join()
+  const key = maskKey(cand)
   instance.supports ??= new Map()
   let support = instance.supports.get(key)
   if (support === undefined) {

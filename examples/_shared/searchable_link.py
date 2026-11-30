@@ -38,10 +38,30 @@ import sys
 
 from sudoku_kit.link_codec import decode_puzzle, encode_link
 
+_CLASSIC_SIZE = 9
+
+
+def board_size(doc):
+    """(width, height), read as gridfind's boundary.py reads it: `width` (with
+    `height`), else `size` for a square board, else the classic 9x9 the app
+    leaves both out of. Raises ValueError when the cells do not fill it."""
+    puzzle = doc["puzzle"]
+    if "width" in puzzle:
+        w = puzzle["width"]
+        h = puzzle.get("height", w)
+    else:
+        w = h = puzzle.get("size", _CLASSIC_SIZE)
+    if len(puzzle["cells"]) != w * h:
+        raise ValueError(
+            f"{len(puzzle['cells'])} cells do not match a {w}x{h} board; "
+            "refusing to guess the ring"
+        )
+    return w, h
+
 
 def empty_interior(doc):
     """Drop the stored value from every inner non-given cell. Returns doc."""
-    w, h = doc["puzzle"]["width"], doc["puzzle"]["height"]
+    w, h = board_size(doc)
     for i, cell in enumerate(doc["puzzle"]["cells"]):
         row, col = divmod(i, w)
         inner = 0 < row < h - 1 and 0 < col < w - 1
@@ -66,7 +86,7 @@ def check_searchable(doc, ring_clues=False):
     outer-ring cells may keep a value (edge-clue puzzles store clues there).
     This is the gate: a timing run on a grid with entered values or pencil
     marks is not a timing, and the app says so in its verdict."""
-    w, h = doc["puzzle"]["width"], doc["puzzle"]["height"]
+    w, h = board_size(doc)
     bad = []
     for i, cell in enumerate(doc["puzzle"]["cells"]):
         if cell.get("given") or not cell:

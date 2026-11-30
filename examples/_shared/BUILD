@@ -169,12 +169,13 @@ for file in ["whole-grid-backends.test.mjs", "whole-grid-mains.test.mjs"]:
         ],
     )
 
-# Rewrites a skyscraper and an isofill board, which it reads by path.
+# Rewrites a skyscraper, an isofill and a 9x9 greatest-line board, which it reads by path.
 suite(
     "searchable_link.test.py",
     needs=[
         "examples/skyscraper/PUZZLE_LINK_6x6.txt:data",
         "examples/isofill/PUZZLE_LINK.txt:data",
+        "examples/greatest-line/PUZZLE_LINK.txt:data",
     ],
 )
 

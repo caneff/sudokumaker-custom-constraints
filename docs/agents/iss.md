@@ -56,5 +56,6 @@ not redo the read.
 | `chaos_construction.md` §8 (dirty-region tracking); `connected_values.md` §7.4 read as one articulation pass | whether either can replace cut's per-cell re-walks | #170: neither built. Cut is 36-45% of `update` on the hard fixtures, under the 50% bar both were parked behind. Re-open conditions in `examples/isofill/README.md` § Cut profile |
 | `nfa.md` | — | not yet read |
 | `sudoku_builder.js` `XSum` case, `_yieldOr`, `_givenHandler`; `handlers.js` `Or`/`And`/`GivenCandidates` runtime state; `sum_handler.js` `_FLAG_CAGE`/`killerCageSums`; `sum.md` §2–9 | X-sums as prior art for Up to N | `docs/research/371-xsum-iss-model.md` (#371). Build-time length-branch decomposition; each branch gets bounds or the exact `killerCageSums` subset table depending on whether its cells form one exclusion group. No `Or`/`And` primitive to port, only the case-split idea. |
+| `handlers.js` `Indexing`; `sudoku_constraint.js` `Indexing`, `ValueIndexing`; `sudoku_builder.js` both cases | prior art for index lines | `docs/research/2026-11-30-index-lines-prior-art.md`. ISS has no index line; `Indexing` is the same per-digit pass as the app's `IndexComponent`; nothing on involutions. |
 
 Add a row when you read more.
