@@ -110,7 +110,7 @@ if __name__ == "__main__":
         drifted = tmp / "x" / f"{TIMED_COMPONENT}.js"
         source = SHARED_COMPONENT.read_text()
         drifted.write_text(
-            source.replace("EXACT_LENGTH_CAP = 9", "EXACT_LENGTH_CAP = 8")
+            source.replace("EXACT_LENGTH_CAP = 4", "EXACT_LENGTH_CAP = 3")
         )
         assert drifted.read_text() != source, "the drift fixture changed nothing"
         assert build(component_path=drifted)[0] != committed, (
