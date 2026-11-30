@@ -2,12 +2,12 @@
 // The app's search backtracks to candidate states it has seen, and `instance`
 // outlives every search node, so each clue keeps its supports per candidate
 // state, as Greatest Line's `lineSupport` does (#1018). Checks on one
-// long-lived instance of a crossing pair, walked through a random sequence of
+// long-lived instance of a crossing pair, stepped through a random sequence of
 // states with revisits:
 //   - each `update` yields exactly what a fresh instance yields on that state;
-//   - a revisited state is answered without walking a diagonal again;
+//   - a revisited state is answered without sweeping a diagonal again;
 //   - past the cache's cap the answers stay right, and a dropped state is
-//     walked again, so the cache is bounded;
+//     swept again, so the cache is bounded;
 //   - an `update` on the masks its last call left untouched, having removed
 //     nothing, looks up no support at all.
 // Run: node examples/_shared/paired-diagonal-cache.test.mjs
@@ -17,12 +17,12 @@ import { construct, fixpoint, installGlobals, makeIo, makePuzzle, makeRng, patch
 
 const { load } = makeIo(import.meta.dirname)
 
-// Walks and support lookups counted through globals, so the counts read every
+// Sweeps and support lookups counted through globals, so the counts read every
 // call the instance makes, cached or not.
-const WALK = 'function walkSupports (walk, masks, wanted) {'
+const SWEEP = 'function sweepSupports (sweep, masks, wanted) {'
 const LOOKUP = 'function supports (instance, side, masks, wanted) {'
 const counting = () => load('PairedDiagonalComponent.js', ['SUPPORT_CACHE_MAX'], src =>
-  patchSource(patchSource(src, WALK, WALK + '\n  globalThis.walks++'), LOOKUP, LOOKUP + '\n  globalThis.lookups++'))
+  patchSource(patchSource(src, SWEEP, SWEEP + '\n  globalThis.sweeps++'), LOOKUP, LOOKUP + '\n  globalThis.lookups++'))
 
 // A pair crossing at cell 2. Truth: A = 3, 3, 3, 4 sums to 13 and holds three
 // 3s, so it is the little killer only; B = 5, 3, 6 holds one 3 and sums to 14,
@@ -58,41 +58,41 @@ for (const [lo, hi] of [[1, 9], [1, 16]]) {
   const CAP = counted.SUPPORT_CACHE_MAX
   assert.ok(Number.isInteger(CAP) && CAP >= 2, `the cache holds a whole number of states: ${CAP}`)
 
-  // Walk `steps` states on one instance, every state of `pool` in order first
-  // and then drawn at random; return the walks it made.
-  const walkPool = (label, pool, steps) => {
+  // Step through `steps` states on one instance, every state of `pool` in order first
+  // and then drawn at random; return the sweeps it made.
+  const sweepPool = (label, pool, steps) => {
     const inst = newPair(counted)
-    globalThis.walks = 0
+    globalThis.sweeps = 0
     globalThis.lookups = 0
     for (let s = 0; s < steps; s++) {
       const state = s < pool.length ? pool[s] : pool[(rnd() * pool.length) | 0]
       const want = changesOn(fresh, newPair(fresh), state)
       assert.strictEqual(changesOn(counted, inst, state), want, `${label}, step ${s}: the cached answer differs from a fresh one on ${JSON.stringify(state)}`)
     }
-    return globalThis.walks
+    return globalThis.sweeps
   }
 
   // Fewer states than the cache holds: after the first pass over the pool,
-  // revisits walk nothing.
+  // revisits sweep nothing.
   const small = statePool(12, lo, hi)
-  const firstPass = walkPool(`${lo}-${hi} first pass`, small, small.length)
-  assert.ok(firstPass > 0, `${lo}-${hi}: the first pass walked nothing, so the count reads no walk`)
+  const firstPass = sweepPool(`${lo}-${hi} first pass`, small, small.length)
+  assert.ok(firstPass > 0, `${lo}-${hi}: the first pass swept nothing, so the count reads no sweep`)
   const inst = newPair(counted)
   for (const state of small) changesOn(counted, inst, state)
-  globalThis.walks = 0
+  globalThis.sweeps = 0
   for (let s = 0; s < 300; s++) changesOn(counted, inst, small[(rnd() * small.length) | 0])
-  assert.strictEqual(globalThis.walks, 0, `${lo}-${hi}: 300 revisits of ${small.length} seen states walked ${globalThis.walks} diagonals`)
+  assert.strictEqual(globalThis.sweeps, 0, `${lo}-${hi}: 300 revisits of ${small.length} seen states swept ${globalThis.sweeps} diagonals`)
 
   // More states than it holds: evictions never return a wrong answer.
   const big = statePool(CAP + 5, lo, hi)
-  walkPool(`${lo}-${hi} past the cap`, big, 2 * (CAP + 5))
+  sweepPool(`${lo}-${hi} past the cap`, big, 2 * (CAP + 5))
   // And the cache is bounded: after every state once, in order, the first has
-  // been dropped and is walked again.
+  // been dropped and is swept again.
   const bounded = newPair(counted)
   for (const state of big) changesOn(counted, bounded, state)
-  globalThis.walks = 0
+  globalThis.sweeps = 0
   changesOn(counted, bounded, big[0])
-  assert.ok(globalThis.walks > 0, `${lo}-${hi}: after ${big.length} states the first is still cached; the cache never evicts`)
+  assert.ok(globalThis.sweeps > 0, `${lo}-${hi}: after ${big.length} states the first is still cached; the cache never evicts`)
 
   // The idle skip: once an update removed nothing, another on the same masks
   // returns before looking up a support.

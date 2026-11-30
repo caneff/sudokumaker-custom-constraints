@@ -5,12 +5,12 @@
 // component's own pools, with their crossing kinds and both sides of the
 // length cap, are examples/_shared/soundness-harness.mjs; what this adds is
 // the real board's pairs, as main code registers them, with the board's rows,
-// columns and boxes declared, so the exact walk keeps a box's cells distinct.
+// columns and boxes declared, so the exact sweep keeps a box's cells distinct.
 
 import assert from 'assert'
 import { join } from 'path'
 import { construct, finishHarness, fuzzSoundness, installGlobals, makeIo, makeRng, makeSeeder, sudokuHouses } from '../_shared/harness-lib.mjs'
-import { digitsOf, linkDocument, registeredPairs, solution } from './fixture.mjs'
+import { linkDocument, registeredPairs, solution } from './fixture.mjs'
 
 const { load } = makeIo(join(import.meta.dirname, '..', '_shared'))
 const { rnd } = makeRng(1047)
@@ -29,7 +29,7 @@ const parts = registered.map(([name, ...args]) => ({ mod, inst: construct(mod, n
 const seed = makeSeeder(rnd, [1, 2, 3, 4, 5, 6, 7, 8, 9])
 for (const [, , cellsA, , cellsB] of registered) {
   assert.ok(cellsA.length >= 1 && cellsB.length >= 1, 'a clue with no cells')
-  assert.ok([...cellsA, ...cellsB].every(c => digitsOf([c])[0] >= 1), 'a cell off the board')
+  assert.ok([...cellsA, ...cellsB].every(c => solution[c] >= 1), 'a cell off the board')
 }
 
 const result = fuzzSoundness('board', {

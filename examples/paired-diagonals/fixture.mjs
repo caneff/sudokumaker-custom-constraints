@@ -1,7 +1,7 @@
 // What the example's tests share: the committed board read three ways. gen.json
-// is the CP-SAT board data, the link is what ships, and `registered` is what
-// the link's own main code makes of its groups, with each constructor recorded
-// instead of run.
+// is the CP-SAT board data, the link is what ships, and `registeredPairs` is
+// what the link's own main code makes of its groups, with each constructor
+// recorded instead of run.
 
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -36,5 +36,3 @@ export function registeredPairs (groups, main = MAIN) {
     return c.args
   })
 }
-
-export const digitsOf = cells => cells.map(c => solution[c])
