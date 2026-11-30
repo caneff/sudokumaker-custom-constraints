@@ -231,11 +231,34 @@ if __name__ == "__main__":
     recipe_step = step(steps, "Gate (")
     assert recipe_step["if"] == "matrix.recipe != 'narrowed'", recipe_step["if"]
     assert recipe_step["run"] == "uvx --from rust-just just ${{ matrix.recipe }}"
-    chromium = step(steps, "Install Chromium")
-    for leg in ("check", "narrowed"):
-        assert f"matrix.recipe == '{leg}'" in chromium["if"], (
-            f"the {leg} leg can run app-session.test.mjs and needs Chromium"
-        )
+    # Chromium is restored from a cache keyed on the locked Playwright
+    # version, downloaded only on a miss; the apt packages install every run
+    # because the cache does not restore system packages (#1003).
+    lock = json.loads((ROOT / "package-lock.json").read_text())
+    locked = lock["packages"]["node_modules/playwright"]["version"]
+    version = step(steps, "Playwright version")
+    assert "package-lock.json" in version["run"], "the key must read the lockfile"
+    cache = step(steps, "Cache Chromium")
+    assert re.fullmatch(r"actions/cache@\S+", cache["uses"]), cache["uses"]
+    assert cache["with"].count("path: ~/.cache/ms-playwright") == 1, cache["with"]
+    key = re.search(r"key: (.*)", cache["with"]).group(1)
+    assert f"steps.{version['id']}.outputs." in key, f"key lacks the version: {key}"
+    assert f"steps.{cache['id']}" not in key
+    download = step(steps, "Download Chromium")
+    assert download["run"] == "npx playwright install chromium", download["run"]
+    assert download["if"].endswith(
+        f"steps.{cache['id']}.outputs.cache-hit != 'true'"
+    ), f"the download must run only on a cache miss: {download['if']}"
+    deps = step(steps, "Install Chromium system")
+    assert deps["run"] == "npx playwright install-deps chromium", deps["run"]
+    assert "cache-hit" not in deps["if"], "system packages install on every run"
+    for s in (version, cache, download, deps):
+        for leg in ("check", "narrowed"):
+            assert f"matrix.recipe == '{leg}'" in s["if"], (
+                f"the {leg} leg can run app-session.test.mjs and needs Chromium"
+            )
+    assert not any("playwright install --with-deps" in x.get("run", "") for x in steps)
+    print(f"playwright {locked}: cache key and miss-only download: ok")
 
     # The run log of every leg lands at one path the job uploads (#845).
     pointed = step(steps, "Point the seam run log")["run"]
