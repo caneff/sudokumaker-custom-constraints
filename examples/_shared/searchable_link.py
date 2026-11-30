@@ -38,10 +38,18 @@ import sys
 
 from sudoku_kit.link_codec import decode_puzzle, encode_link
 
+_CLASSIC_SIZE = 9
+
+
+def board_size(doc):
+    """(width, height); the app leaves both out of a classic 9x9 document."""
+    puzzle = doc["puzzle"]
+    return puzzle.get("width", _CLASSIC_SIZE), puzzle.get("height", _CLASSIC_SIZE)
+
 
 def empty_interior(doc):
     """Drop the stored value from every inner non-given cell. Returns doc."""
-    w, h = doc["puzzle"]["width"], doc["puzzle"]["height"]
+    w, h = board_size(doc)
     for i, cell in enumerate(doc["puzzle"]["cells"]):
         row, col = divmod(i, w)
         inner = 0 < row < h - 1 and 0 < col < w - 1
@@ -66,7 +74,7 @@ def check_searchable(doc, ring_clues=False):
     outer-ring cells may keep a value (edge-clue puzzles store clues there).
     This is the gate: a timing run on a grid with entered values or pencil
     marks is not a timing, and the app says so in its verdict."""
-    w, h = doc["puzzle"]["width"], doc["puzzle"]["height"]
+    w, h = board_size(doc)
     bad = []
     for i, cell in enumerate(doc["puzzle"]["cells"]):
         if cell.get("given") or not cell:
