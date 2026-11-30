@@ -664,3 +664,16 @@ is a union of the 27 houses); `houseHighDigits` 13.5% (its `rest.filter`
 reads each house's other cells through `getCandidatesBitMask`, per line per
 call); `lineSupport` 5.8% (the cache key `cand.join()`); garbage collection
 4.5%.
+
+**The arguments that pin G.** For each cell a two-band or two-stack exact
+scope rules out as its line's G, the reason was shrunk by deletion to a
+minimal set of facts: house all-differents cut to the scope, whole lines,
+and the stall's candidate sets per cell. Dropping any one fact from a
+minimal set lets the cell be G again. 27 cells were tested. 10 need only 1
+to 3 cells' stall candidates and no house or line: the line alone already
+rules them out. The other 17 need 10 to 20 houses, 5 to 12 of the 14 lines
+and 9 to 36 cells' candidates each; the smallest uses 10 houses, 8 lines and
+9 cells. Deletion gives a minimal set, not the smallest one, but none of the
+17 comes near a compact pattern: the board's G facts come from arguments
+over most of the board at once, which no local rule reproduces. The
+arguments themselves are solve-path material and stay out of the repo.
