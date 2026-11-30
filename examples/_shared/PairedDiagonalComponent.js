@@ -35,6 +35,7 @@
 //! README's Timing table): on diagonals of 7 to 9 cells the exact walk's state
 //! count costs the app more solve time than the pruning it buys, and caps 4 to 6
 //! tie on the clean rows, so the cap that keeps the most exact pruning won.
+//! Re-timed on #1055's cheaper walk: caps 7 to 9 still fail the two-row rule.
 //!
 //! Cost (#1055): each clue keeps its supports per candidate state of its
 //! cells, as Greatest Line's `lineSupport` does (#1018), since the search

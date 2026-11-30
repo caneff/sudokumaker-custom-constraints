@@ -100,3 +100,30 @@ shipped link's own rows at cap 6, taken after the rebuild:
 | 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | paired-diagonals | 500ms | — | — | BASELINE |
 | 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | paired-diagonals after-logical | 400ms | — | — | BASELINE |
 ```
+
+### The cheaper walk (#1055)
+
+#1055 cut the component's per-call cost without changing a deduction: each
+clue's walk is tabulated once in `setParams` and runs over typed arrays, each
+clue caches its supports per candidate state, an `update` on the masks of its
+last call that removed nothing returns at once, and a crossing re-walk asks
+for one role. On this board's pairs it prunes exactly what the cap-6 floor
+copy prunes. Then the cap was timed again, same protocol, baseline the
+committed link built before #1055 (cap 6, the old walk); each candidate is the
+new code at the cap shown. No row was flagged BUSY.
+
+| Cap | Baseline cold | Cold | Baseline after-logical | After-logical | Two-row rule |
+| --- | --- | --- | --- | --- | --- |
+| **6** | 500 | **500 (1.00)** | 400 | **300 (0.75)** | **SHIP** |
+| 7 | 700 | 700 (1.00) | 400 | 400 (1.00) | NO SHIP |
+| 8 | 500 | 600 (1.20) | 400 | 500 (1.25) | NO SHIP |
+| 9 | 500 | 900 (1.80) | 400 | 500 (1.25) | NO SHIP |
+
+The cap stays **6**. The cheaper walk took cap 9 from 2000 to 2400 ms cold to
+900 ms, but the extra exact pruning on 7- to 9-cell diagonals still costs more
+than it saves. The rebuilt link's own rows:
+
+```
+| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | paired-diagonals | 500ms | — | — | BASELINE |
+| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | paired-diagonals after-logical | 400ms | — | — | BASELINE |
+```
