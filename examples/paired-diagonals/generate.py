@@ -26,7 +26,6 @@ import argparse
 import json
 import pathlib
 import random
-import subprocess
 import sys
 import time
 
@@ -37,6 +36,7 @@ sys.path.insert(0, str(HERE))
 from build_link import board_doc
 from carve import make_grid
 from diagonal_model import N, all_clue_slots, unique_solution
+from search_count import SearchCount
 
 # Seconds a proof may take before the carve keeps that given.
 CARVE_LIMIT = 10
@@ -119,47 +119,6 @@ def clue_dicts(pairs):
     ]
 
 
-class SearchCount:
-    """The app's own search, counted, in one Node process kept open for the
-    run: one board document in per line, one JSON answer out. A board past
-    `cap` branch points is stopped there and answered `capped`."""
-
-    def __init__(self, cap):
-        self.proc = subprocess.Popen(
-            [
-                "node",
-                str(HERE.parent / "_shared" / "bundle-search-count.mjs"),
-                str(cap),
-            ],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            text=True,
-        )
-
-    def count(self, pairs, givens):
-        """{'branchPoints', 'solutions', 'capped'} for the board."""
-        doc = board_doc(clue_dicts(pairs), givens)
-        self.proc.stdin.write(json.dumps(doc) + "\n")
-        self.proc.stdin.flush()
-        answer = self.proc.stdout.readline()
-        if not answer:
-            raise RuntimeError("bundle-search-count.mjs ended without an answer")
-        result = json.loads(answer)
-        if "error" in result:
-            raise RuntimeError(f"the app's solver rejected a board: {result['error']}")
-        # A board CP-SAT proved unique has one solution; an uncapped search
-        # that finds another count means the component pruned a true digit.
-        if not result["capped"] and result["solutions"] != 1:
-            raise RuntimeError(
-                f"the app's search found {result['solutions']} solutions on a unique board"
-            )
-        return result
-
-    def close(self):
-        self.proc.stdin.close()
-        self.proc.wait()
-
-
 def make_board(seed, count):
     rng = random.Random(seed)
     rows = make_grid(rng, N, 3, 3)
@@ -210,7 +169,7 @@ def main(argv):
         grid, pairs, givens = make_board(seed, args.pairs)
         verdict = "no unique board" if givens is None else f"{len(givens)} givens"
         if givens is not None and counter is not None:
-            result = counter.count(pairs, givens)
+            result = counter.count(board_doc(clue_dicts(pairs), givens))
             shown = f">{args.hi}" if result["capped"] else result["branchPoints"]
             verdict += f", {shown} branch points"
             if result["capped"] or result["branchPoints"] > args.hi:
