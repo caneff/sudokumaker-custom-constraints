@@ -43,9 +43,32 @@ jobs:
 
       # app-session.test.mjs drives Chromium against the recorded app; only a
       # leg that can run it installs Chromium.
-      - name: Install Chromium (Playwright)
+      # The browser is restored from a cache keyed on the locked Playwright
+      # version and downloaded only on a miss (#1003); a Playwright upgrade
+      # changes the key. The apt packages are not cached, so they install
+      # every run.
+      - name: Playwright version
+        id: playwright
         if: matrix.recipe == 'check' || matrix.recipe == 'narrowed'
-        run: npx playwright install --with-deps chromium
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium (Playwright)
+        id: chromium-cache
+        if: matrix.recipe == 'check' || matrix.recipe == 'narrowed'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      - name: Download Chromium (cache miss)
+        if: (matrix.recipe == 'check' || matrix.recipe == 'narrowed') && steps.chromium-cache.outputs.cache-hit != 'true'
+        run: npx playwright install chromium
+
+      - name: Install Chromium system packages
+        if: matrix.recipe == 'check' || matrix.recipe == 'narrowed'
+        run: npx playwright install-deps chromium
 
       # shellcheck is installed, never downloaded by a check (#1001);
       # ubuntu-latest ships it. Print the version so a runner image change

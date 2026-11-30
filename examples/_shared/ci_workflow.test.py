@@ -12,6 +12,7 @@
 #   uv run examples/_shared/ci_workflow.test.py
 
 import json
+import os
 import pathlib
 import re
 import subprocess
@@ -231,11 +232,52 @@ if __name__ == "__main__":
     recipe_step = step(steps, "Gate (")
     assert recipe_step["if"] == "matrix.recipe != 'narrowed'", recipe_step["if"]
     assert recipe_step["run"] == "uvx --from rust-just just ${{ matrix.recipe }}"
-    chromium = step(steps, "Install Chromium")
-    for leg in ("check", "narrowed"):
-        assert f"matrix.recipe == '{leg}'" in chromium["if"], (
-            f"the {leg} leg can run app-session.test.mjs and needs Chromium"
+    # Chromium is restored from a cache keyed on the locked Playwright
+    # version, downloaded only on a miss; the apt packages install every run
+    # because the cache does not restore system packages (#1003).
+    lock = json.loads((ROOT / "package-lock.json").read_text())
+    locked = lock["packages"]["node_modules/playwright"]["version"]
+    version = step(steps, "Playwright version")
+    # The step is run for real: it prints the locked version, and fails
+    # closed when the lockfile has no Playwright entry (an empty key would
+    # restore a stale browser after an upgrade).
+    with tempfile.TemporaryDirectory() as d:
+        out = pathlib.Path(d) / "out"
+        env = {**os.environ, "GITHUB_OUTPUT": str(out)}
+        ran = subprocess.run(
+            ["bash", "-e", "-c", version["run"]], cwd=ROOT, env=env, capture_output=True
         )
+        assert ran.returncode == 0, ran.stderr
+        assert out.read_text().strip() == f"version={locked}", out.read_text()
+        (pathlib.Path(d) / "package-lock.json").write_text(json.dumps({"packages": {}}))
+        out.write_text("")
+        ran = subprocess.run(
+            ["bash", "-e", "-c", version["run"]], cwd=d, env=env, capture_output=True
+        )
+        assert ran.returncode != 0, "a lockfile with no playwright entry must fail"
+        assert out.read_text() == "", "no version may be written on failure"
+    cache = step(steps, "Cache Chromium")
+    assert re.fullmatch(r"actions/cache@\S+", cache["uses"]), cache["uses"]
+    assert cache["with"].count("path: ~/.cache/ms-playwright") == 1, cache["with"]
+    key = re.search(r"key: (.*)", cache["with"]).group(1)
+    assert f"steps.{version['id']}.outputs.version " in key, (
+        f"key lacks the version: {key}"
+    )
+    download = step(steps, "Download Chromium")
+    assert download["run"] == "npx playwright install chromium", download["run"]
+    assert download["if"].endswith(
+        f"steps.{cache['id']}.outputs.cache-hit != 'true'"
+    ), f"the download must run only on a cache miss: {download['if']}"
+    deps = step(steps, "Install Chromium system")
+    assert deps["run"] == "npx playwright install-deps chromium", deps["run"]
+    assert "cache-hit" not in deps["if"], "system packages install on every run"
+    for s in (version, cache, download, deps):
+        for leg in ("check", "narrowed"):
+            assert f"matrix.recipe == '{leg}'" in s["if"], (
+                f"the {leg} leg can run app-session.test.mjs and needs Chromium"
+            )
+    assert not any("playwright install --with-deps" in x.get("run", "") for x in steps)
+    print(f"playwright {locked}: cache key and miss-only download: ok")
 
     # The run log of every leg lands at one path the job uploads (#845).
     pointed = step(steps, "Point the seam run log")["run"]
