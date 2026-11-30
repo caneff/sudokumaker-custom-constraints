@@ -13,11 +13,11 @@
 #
 #   uv run examples/paired-diagonals/generate.py --out FILE [--seed N] [--budget S] [--seeds K] [--pairs K]
 #
-# --hi N asks for a board the app's own search finishes within N branch points
+# --hi N keeps only boards the app's own search finishes within N branch points
 # (examples/_shared/bundle-search-count.mjs: the app's default solver settings,
-# in Node). A carved board has so few givens that the app's search is lost in
-# it, so givens are added back, one at a time in a random order, until the
-# count is within N: the kept board has the fewest givens that get there.
+# in Node), counted on the board's CP-SAT-minimal givens. A board the app cannot
+# finish is dropped, never given extra givens: the givens are fixed inputs and
+# the component adapts to them (AGENTS.md, "Shipped digit range").
 #
 # One core: every CP-SAT proof is one worker, and the search count runs in one
 # Node process kept open for the run.
@@ -160,24 +160,6 @@ class SearchCount:
         self.proc.wait()
 
 
-def add_givens(rng, grid, pairs, givens, counter, hi):
-    """`givens` with solution digits added back, one at a time in a random
-    order, until the app's search is within `hi` branch points. Returns
-    (givens, branch points), or None when every cell is given and the search
-    is still past `hi`."""
-    givens = dict(givens)
-    spare = [cell for cell in grid if cell not in givens]
-    rng.shuffle(spare)
-    while True:
-        result = counter.count(pairs, givens)
-        if not result["capped"] and result["branchPoints"] <= hi:
-            return givens, result["branchPoints"]
-        if not spare:
-            return None
-        cell = spare.pop()
-        givens[cell] = grid[cell]
-
-
 def make_board(seed, count):
     rng = random.Random(seed)
     rows = make_grid(rng, N, 3, 3)
@@ -215,7 +197,7 @@ def main(argv):
         "--hi",
         type=int,
         default=None,
-        help="add givens until the app's search is within this many branch points",
+        help="keep only boards the app's search finishes within this many branch points",
     )
     p.add_argument("--out", type=pathlib.Path, required=True)
     args = p.parse_args(argv)
@@ -226,21 +208,15 @@ def main(argv):
         args.seeds is None or seed - args.seed < args.seeds
     ):
         grid, pairs, givens = make_board(seed, args.pairs)
-        note = ""
+        verdict = "no unique board" if givens is None else f"{len(givens)} givens"
         if givens is not None and counter is not None:
-            eased = add_givens(
-                random.Random(seed), grid, pairs, givens, counter, args.hi
-            )
-            if eased is None:
+            result = counter.count(pairs, givens)
+            shown = f">{args.hi}" if result["capped"] else result["branchPoints"]
+            verdict += f", {shown} branch points"
+            if result["capped"] or result["branchPoints"] > args.hi:
                 givens = None
-            else:
-                givens, branch_points = eased
-                note = f" ({branch_points} branch points)"
-        print(
-            f"seed {seed}: {len(pairs)} pairs, "
-            + ("no unique board" if givens is None else f"{len(givens)} givens{note}"),
-            flush=True,
-        )
+                verdict += ", dropped"
+        print(f"seed {seed}: {len(pairs)} pairs, {verdict}", flush=True)
         if givens is not None and (best is None or len(givens) < len(best[3])):
             best = (seed, grid, pairs, givens)
         seed += 1
