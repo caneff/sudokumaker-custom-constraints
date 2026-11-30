@@ -30,6 +30,8 @@ javascript_sources(
         "bundle-load.mjs": {"dependencies": [":vendor"]},
         # `// #include ../_shared/bit-helpers.js`.
         "HouseGacComponent.js": {"dependencies": ["./bit-helpers.js:js"]},
+        # `// #include ../_shared/paired-diagonal.js`.
+        "PairedDiagonalComponent.js": {"dependencies": ["./paired-diagonal.js:js"]},
     },
 )
 files(name="vendor", sources=["vendor/*"])
@@ -105,6 +107,12 @@ for file in [
     "paired-diagonal.test.mjs",
     "stamp.test.mjs",
 ]:
+    suite(file, needs=[":data", ":js"])
+
+# The paired diagonal clue component, its main code and its soundness harness:
+# each reads the component files by path, and the component includes
+# `// #include ../_shared/paired-diagonal.js`.
+for file in ["paired-diagonal-component.test.mjs", "soundness-harness.mjs"]:
     suite(file, needs=[":data", ":js"])
 
 # Runs paired-diagonal.js in node and compares it with the CP-SAT pair model.
