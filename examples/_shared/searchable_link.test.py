@@ -19,6 +19,7 @@ from sudoku_kit.link_codec import decode_puzzle, encode_link
 HERE = pathlib.Path(__file__).parent
 SRC = HERE.parent / "skyscraper" / "PUZZLE_LINK_6x6.txt"
 ISO_SRC = HERE.parent / "isofill" / "PUZZLE_LINK.txt"
+CLASSIC_SRC = HERE.parent / "greatest-line" / "PUZZLE_LINK.txt"  # 9x9
 
 
 def dirty(src, out):
@@ -140,5 +141,43 @@ if __name__ == "__main__":
         # while `strip` clears that same cell and writes a searchable link
         empty_link_file(src, out, "strip")
         assert check_searchable(decode_puzzle(out.read_text())) is None
+
+    # The app leaves width/height out of a classic 9x9 document: strip and
+    # empty must read that as 9x9, not raise KeyError (#1012).
+    classic = decode_puzzle(CLASSIC_SRC.read_text().rstrip("\n"))
+    assert classic["puzzle"]["width"] == classic["puzzle"]["height"] == 9
+    for i in range(81):
+        classic["puzzle"]["cells"][i].setdefault("value", i % 9 + 1)
+    del classic["puzzle"]["width"], classic["puzzle"]["height"]
+    with tempfile.TemporaryDirectory() as tmp:
+        src = pathlib.Path(tmp) / "classic.txt"
+        src.write_text(encode_link(classic))
+        out = pathlib.Path(tmp) / "classic_strip.txt"
+        empty_link_file(src, out, "strip")
+        stripped = decode_puzzle(out.read_text())
+        for i, c in enumerate(stripped["puzzle"]["cells"]):
+            if not c.get("given"):
+                assert c == {}, f"classic strip: cell {i} not empty: {c}"
+        empty_link_file(src, out, "empty")
+        emptied = decode_puzzle(out.read_text())["puzzle"]["cells"]
+        assert emptied[40] == {}, "classic empty kept an inner value"
+
+    # A non-9 square board is written as `size: N` with no width (C1), and a
+    # size that disagrees with the cell count is refused, never guessed (S1).
+    six = {"puzzle": {"size": 6, "cells": [{"value": 1} for _ in range(36)]}}
+    empty_interior(six)
+    cells6 = six["puzzle"]["cells"]
+    assert all(cells6[r * 6 + c] == {} for r in range(1, 5) for c in range(1, 5))
+    assert cells6[0] == {"value": 1}, "ring cell lost its value"
+    for bad in (
+        {"puzzle": {"size": 6, "cells": [{} for _ in range(81)]}},
+        {"puzzle": {"cells": [{} for _ in range(36)]}},
+        {"puzzle": {"width": 6, "cells": [{} for _ in range(81)]}},
+    ):
+        try:
+            empty_interior(bad)
+            raise AssertionError("a size that does not match the cells was accepted")
+        except ValueError as e:
+            assert "cells" in str(e), str(e)
 
     print("ok")
