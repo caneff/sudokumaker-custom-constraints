@@ -102,9 +102,13 @@ for file in [
     "dominator.test.mjs",
     "house-gac.test.mjs",
     "line-kind.test.mjs",
+    "paired-diagonal.test.mjs",
     "stamp.test.mjs",
 ]:
     suite(file, needs=[":data", ":js"])
+
+# Runs paired-diagonal.js in node and compares it with the CP-SAT pair model.
+suite("paired_diagonal_model.test.py", needs=[":data", ":js"])
 
 # Runs dominator.js in node and reads fillomino's generate.py, the CP-SAT model's edges.
 suite(
