@@ -102,18 +102,29 @@ console.log('bundle-solve-lib: buildStartMessage default range 1..9 ok')
 // board already reaches this (examples/skyscraper/PUZZLE_LINK_10x10.txt
 // declares maxDigit 10), so a zero-solution run on such a board must still
 // fail loud rather than report a clean "0 solutions".
-{
-  const doc = {
-    puzzle: {
-      type: 'custom',
-      width: 10,
-      height: 10,
-      maxDigit: 10,
-      cells: Array(100).fill({}),
-      constraints: []
-    }
+const wideDoc = {
+  puzzle: {
+    type: 'custom',
+    width: 10,
+    height: 10,
+    maxDigit: 10,
+    cells: Array(100).fill({}),
+    constraints: []
   }
-  assert.throws(() => buildStartMessage(doc), /maxDigit 10 is not a single digit/)
+}
+assert.throws(() => buildStartMessage(wideDoc), /maxDigit 10 is not a single digit/)
+// `wide` opts out: the board's digits go past 9 and solutions come back as lists.
+assert.strictEqual(buildStartMessage({ puzzle: { ...wideDoc.puzzle } }, { wide: true }).spec.maxDigit, 10)
+// The guard holds at both solve entry points, which reach buildStartMessage
+// through withStartedWorker: without `wide` a two-digit board is refused
+// before it solves, and with it the solutions come back as value lists. A 2x1
+// board of 9-10 with no rule has all four fillings.
+{
+  const twoCells = () => ({ puzzle: { type: 'custom', width: 2, height: 1, minDigit: 9, maxDigit: 10, cells: Array(2).fill({}), constraints: [] } })
+  await assert.rejects(() => solveDocument(twoCells()), /maxDigit 10 is not a single digit/)
+  await assert.rejects(() => logicalSolveDocument(twoCells()), /maxDigit 10 is not a single digit/)
+  const { solutions } = await solveDocument(twoCells(), { wide: true })
+  assert.deepStrictEqual(solutions, [[9, 9], [9, 10], [10, 9], [10, 10]])
 }
 console.log('bundle-solve-lib: buildStartMessage two-digit-maxDigit guard ok')
 
