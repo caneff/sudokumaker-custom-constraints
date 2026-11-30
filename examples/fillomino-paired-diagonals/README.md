@@ -4,7 +4,7 @@ The second puzzle of spec #1043 (#1048): a fillomino on a 9-wide, 7-high board
 with 4 pairs of diagonal clues (8 arrows) and 11 givens, digits 1 to 29
 (`PUZZLE_LINK.txt` holds the full link):
 
-https://sudokumaker.app/p/FN9g8fLPhW
+https://sudokumaker.app/p/Ff9pcbggCg
 
 It exercises what the 9x9 board (`examples/paired-diagonals/`) cannot:
 
@@ -68,17 +68,14 @@ finishes in 2259 branch points (`bundle-search-count.mjs`, default settings).
   states of this board's own pairs, on digits 1 to 29. `update-strength.test.mjs`:
   never weaker than the floor in `.golden/`.
 
-## Checked by hand in the app (2026-11-30)
+## Checked by hand in the app (2026-11-30, sudokumaker.app v2026.11.08-800383e)
 
-The short link opens in sudokumaker.app (v2026.11.08-800383e): a 9x7 board, the
-11 givens, and 8 arrows with their values (13, 31, 41, 42) drawn outside the
-grid, each pointing along its diagonal. "Find all solutions and valid
-candidates" on that live app reports "unique" (first solution 4.6 s, uniqueness
-1.1 s, logic steps none, non-deterministic solve off, read by `app-session.mjs`'s
-`solveOpen`). On the recorded app (v2026.10.05-a3aef4c, `app-solve.mjs`) reports
-`[unique]`: first solution 3.0 s, uniqueness 0.7 s. Minted 2026-11-30 from the
-committed `PUZZLE_LINK.txt` with the `sm-link` skill, after the link was rebuilt
-on the component of #1057 (an earlier mint of the pre-#1057 link is superseded).
+The short link, minted with the `sm-link` skill from the committed
+`PUZZLE_LINK.txt` as it stands after the spec #1043 review fixes, opens at
+1366x768: a 9x7 board, the 11 givens, and 8 arrows with their values (4 pairs:
+13, 31, 41, 42) drawn outside the grid, each pointing along its diagonal. "Find
+all solutions and valid candidates" reports unique (first solution 2.8 s,
+uniqueness 0.6 s, logic steps none), read by `app-session.mjs`'s `solveOpen`.
 
 ## Timing
 

@@ -7,7 +7,7 @@ spec #1043 (#1047); the component is the shared
 `examples/_shared/paired-diagonal.js` and its CP-SAT twin
 `examples/_shared/paired_diagonal_model.py` (#1045):
 
-https://sudokumaker.app/p/dKHgG6CLcq
+https://sudokumaker.app/p/NFhGCqMCCF
 
 ## The rule
 
@@ -64,11 +64,12 @@ live editor, is in `docs/patterns.md` (type 2002, `arrow`).
 
 ## Checked by hand in the app (2026-11-30, sudokumaker.app v2026.11.08-800383e)
 
-The short link opens; the 14 arrows and their values (7 pairs) draw outside the
-grid, one per clue and pointing along its diagonal; "Find all solutions and valid
-candidates" reports "This is a unique solution." (first solve 0.1 s, uniqueness
-0.4 s). Minted 2026-11-30 from the committed `PUZZLE_LINK.txt` with the `sm-link`
-skill.
+The short link, minted with the `sm-link` skill from the committed
+`PUZZLE_LINK.txt` as it stands after the spec #1043 review fixes, opens at
+1366x768; the 6 givens show and the 14 arrows and their values (7 pairs: 11, 13,
+15, 18, 22, 35, 36) draw outside the grid, each pointing along its diagonal.
+"Find all solutions and valid candidates" reports unique (first solution 0.1 s,
+uniqueness 0.3 s, logic steps none), read by `app-session.mjs`'s `solveOpen`.
 
 ## Timing
 
