@@ -61,7 +61,9 @@ function walk (label, pool, steps) {
   return globalThis.enumerateCalls
 }
 
-for (const [lo, hi] of [[1, 9], [0, 8]]) {
+// 1-29 is the shipped range: a mask there spans 30 bits, and the cache key
+// must tell two states apart that differ only in a digit above 15.
+for (const [lo, hi] of [[1, 9], [0, 8], [1, 29]]) {
   installGlobals(lo, hi)
   // Fewer states than the cache holds: each is enumerated once at most.
   const small = statePool(Math.min(CAP, 12), lo, hi)
