@@ -104,4 +104,18 @@ for (const [lo, hi] of [[1, 9], [0, 8]]) {
 installGlobals(1, 29)
 walk('1-29 within the cap', statePool(40, 1, 29), 400)
 walk('1-29 past the cap', statePool(CAP + 5, 1, 29), 3 * (CAP + 5))
+// The collision a random pool rarely draws: two states equal in every digit
+// below 16 and different above. A key that dropped the high half would answer
+// the second with the first's support.
+{
+  const bound = load('GreatestLineComponent.js', ['lineSupport', 'boundSupport'])
+  const low = (1 << 15) - 2
+  const base = [low, low, low, low, low]
+  const wide = [low | (1 << 29), low, low, low, low]
+  const inst = { line: [0, 1, 2, 3, 4] }
+  for (const cand of [base, wide, base]) {
+    assert.deepStrictEqual(bound.lineSupport(inst, null, cand, 1, 29), bound.boundSupport(cand), `states ${cand[0]}: the cached support equals a fresh one`)
+  }
+  assert.notDeepStrictEqual(bound.boundSupport(base), bound.boundSupport(wide), 'the two states differ in support, so the check can tell them apart')
+}
 console.log('PASS')
