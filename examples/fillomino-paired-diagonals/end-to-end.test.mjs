@@ -26,8 +26,8 @@ const { doc, mine } = linkDocument()
 }
 
 // The app's own search, to the end: one solution, gen.json's.
-const found = await solveDocument(structuredClone(decodeLinkFile(LINK)))
-assert.deepStrictEqual(found.solutions.map(s => (typeof s === 'string' ? s : s.join(','))), [solution.join(',')].map(s => s), 'the app finds gen.json\'s one solution')
+const found = await solveDocument(structuredClone(decodeLinkFile(LINK)), { wide: true })
+assert.deepStrictEqual(found.solutions, [solution], 'the app finds gen.json\'s one solution')
 
 // The solution entered as a whole grid is accepted, and a grid that breaks the
 // rules is rejected: the solver enforces both components on a full grid.
@@ -36,7 +36,7 @@ const entered = grid => {
   d.puzzle.cells = grid.map(value => ({ value }))
   return d
 }
-const solutionsOf = d => solveDocument(d).then(
+const solutionsOf = d => solveDocument(d, { wide: true }).then(
   r => r.solutions,
   err => (/rejected the initial grid/.test(err.message) ? [] : Promise.reject(err))
 )

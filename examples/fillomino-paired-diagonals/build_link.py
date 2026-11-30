@@ -130,9 +130,15 @@ def board_doc(
     )
 
 
-def build(component_paths=(FILLOMINO_COMPONENT, SHARED_COMPONENT), puzzle_path=None):
+def build(
+    component_paths=(FILLOMINO_COMPONENT, SHARED_COMPONENT),
+    puzzle_path=None,
+    *,
+    prove=True,
+):
     board, grid, clues, givens = read_gen(puzzle_path or HERE / "gen.json")
-    prove_recorded(board, [(c["value"], c["cells"]) for c in clues], givens, grid)
+    if prove:
+        prove_recorded(board, [(c["value"], c["cells"]) for c in clues], givens, grid)
     doc = board_doc(board, clues, givens, component_paths)
     return encode_link(doc), doc
 
