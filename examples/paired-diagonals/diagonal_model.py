@@ -1,25 +1,18 @@
 # The paired diagonal clue board as a CP-SAT model, on a 9x9 classic sudoku:
-# the diagonal geometry the builder and the generator share, and the proof that
-# a board is unique. The readings themselves are
-# examples/_shared/paired_diagonal_model.py's; this file only walks the
-# diagonals and posts one pair per clue value. The builder walks its own
-# diagonals here, never the bundle's outer-clue helper, whose corner clues are
-# wrong on a non-square board (spec #1043).
+# the proof that a board is unique. The readings themselves are
+# examples/_shared/paired_diagonal_model.py's; this file only posts one pair
+# per clue value. The diagonals are examples/_shared/paired_diagonal_board.py's
+# walk, never the bundle's outer-clue helper, whose corner clues are wrong on a
+# non-square board (spec #1043).
 
 import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "_shared"))
-from paired_diagonal_board import all_clue_slots as board_slots
 from paired_diagonal_model import DigitCounts, add_pair
 from sudoku_kit.cpsat import boxes, solve_unique, sudoku_model
 
 N = 9
-
-
-def all_clue_slots(n=N):
-    """paired_diagonal_board.all_clue_slots on an n x n board."""
-    return board_slots(n)
 
 
 def build_model(clues, givens=()):

@@ -20,16 +20,18 @@ from build_link import (
     board_doc,
     build,
     check,
-    drawing,
     read_gen,
 )
-from diagonal_model import N, all_clue_slots, unique_solution
+from diagonal_model import N, unique_solution
 from document import NO_RING_RULES_PREFIX
 from link_swap import swap_build
+from paired_diagonal_board import all_clue_slots, drawing
 from sudoku_kit.link_codec import decode_puzzle, encode_link
 
 LINK = HERE / "PUZZLE_LINK.txt"
 GEN = HERE / "gen.json"
+# Seconds one removal proof may take: each shipped one needs under 0.3.
+MINIMALITY_LIMIT = 30
 
 
 def raises(fn, phrase):
@@ -43,7 +45,7 @@ def raises(fn, phrase):
 
 def geometry_holds():
     """all_clue_slots: every diagonal once per end, walked from the arrow."""
-    slots = all_clue_slots()
+    slots = all_clue_slots(N)
     assert len(slots) == 4 * (2 * N - 1), len(slots)
     for (orow, ocol), (dr, dc), cells in slots:
         assert not (0 <= orow < N and 0 <= ocol < N), "an arrow on the grid"
@@ -75,10 +77,16 @@ if __name__ == "__main__":
     assert len(outside) == len(set(outside)), "two arrows share an outside cell"
     print(f"layout: {len(clues)} clues, {len(set(values))} pairs")
 
-    # Unique; the givens are what the app's search needs, so no minimality.
+    # Unique, and minimal: dropping any one given leaves several solutions
+    # (each proof is well under a second; a timeout fails the test).
     model_clues = [(c["value"], c["cells"]) for c in clues]
     assert unique_solution(model_clues, givens) == cells, "not the board's one solution"
-    print(f"CP-SAT: unique, {len(givens)} givens")
+    for cell in givens:
+        rest = {k: v for k, v in givens.items() if k != cell}
+        assert unique_solution(model_clues, rest, MINIMALITY_LIMIT) is None, (
+            f"the given at {cell} is not needed"
+        )
+    print(f"CP-SAT: unique and minimal, {len(givens)} givens")
 
     committed = LINK.read_text().strip()
     link, doc = build()

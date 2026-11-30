@@ -85,6 +85,7 @@ for file in [
     "manifest.test.py",
     "minify.test.py",
     "recovery-lib.test.mjs",
+    "search_count.test.py",
     "sm_document.test.py",
 ]:
     suite(file, needs=[":data"])

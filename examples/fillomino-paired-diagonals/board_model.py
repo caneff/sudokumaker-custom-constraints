@@ -27,6 +27,10 @@ def _fillomino():
 
 fillomino = _fillomino()
 
+# Seconds a recorded board's proof may take (a shipped board is proved once,
+# so this is the generous limit).
+PROOF_LIMIT = 1200
+
 
 def build_model(board, clues, givens=()):
     """(model, x) for the fillomino `board` (a fillomino.Board) with `givens`
@@ -60,15 +64,9 @@ def rows_of(board, solution):
 def prove_recorded(board, clues, givens, grid):
     """Assert the board is unique and its one solution is `grid` (rows of
     ints)."""
-    solution = unique_solution(board, clues, givens, limit=cpsat_limit())
+    solution = unique_solution(board, clues, givens, limit=PROOF_LIMIT)
     assert solution is not None, "the board is not uniquely solvable"
     assert rows_of(board, solution) == grid, (
         "the gen JSON's grid is not the board's solution"
     )
     return solution
-
-
-def cpsat_limit():
-    """Seconds a recorded board's proof may take (a shipped board is proved
-    once, so this is the generous limit)."""
-    return 1200

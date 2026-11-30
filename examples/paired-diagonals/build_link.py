@@ -8,7 +8,7 @@
 # The board is a 9x9 "sudoku" document: the app gives it rows, columns and
 # boxes itself, and it has no ring. Each clue is one group of the custom
 # constraint, its cells the diagonal walked from the clue's arrow by this
-# folder's own geometry (diagonal_model.all_clue_slots). A group draws nothing
+# shared geometry (paired_diagonal_board.all_clue_slots). A group draws nothing
 # in the app, so every clue is also drawn outside the grid by a type-2002
 # cosmetic symbols constraint: its value as text and an arrow pointing along
 # the diagonal (docs/patterns.md, the arrow's document shape). Building proves
@@ -23,12 +23,13 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "_shared"))
 sys.path.insert(0, str(HERE))
 
-from diagonal_model import N, all_clue_slots, prove_recorded
+from diagonal_model import N, prove_recorded
 from document import NO_RING_RULES_PREFIX
 from link_swap import swap_main
 from manifest import load_manifest
 from minify import minify_file
-from paired_diagonal_board import drawing, groups_of
+from paired_diagonal_board import all_clue_slots, drawing, groups_of
+from paired_diagonal_gen import clues_from_gen
 from sm_document import assert_round_trips, code_constraint, puzzle_doc
 from sudoku_kit.link_codec import encode_link
 
@@ -58,32 +59,12 @@ def read_gen(puzzle_path):
     `direction` and its `cells` walked from the arrow. `givens` is
     {(row, column): digit}."""
     spec = json.loads(pathlib.Path(puzzle_path).read_text())
-    slots = {(o, d): cells for o, d, cells in all_clue_slots()}
-    clues = []
-    for pair in spec["pairs"]:
-        for arrow in pair["arrows"]:
-            key = (tuple(arrow["outside"]), tuple(arrow["direction"]))
-            assert key in slots, f"no diagonal starts at {key}"
-            clues.append(
-                {
-                    "value": pair["value"],
-                    "outside": key[0],
-                    "direction": key[1],
-                    "cells": slots[key],
-                }
-            )
+    clues = clues_from_gen(spec["pairs"], all_clue_slots(N))
     givens = {(r, c): int(spec["grid"][r][c]) for r, c in spec["givens"]}
     return spec["grid"], clues, givens
 
 
-def board_doc(
-    clues,
-    givens,
-    component_path=SHARED_COMPONENT,
-    *,
-    author="",
-    comment=NO_RING_RULES_PREFIX + RULE,
-):
+def board_doc(clues, givens, component_path=SHARED_COMPONENT):
     """The board's document: `givens` the only filled cells, one group and one
     arrow with its text per clue."""
     cells = [
@@ -95,8 +76,8 @@ def board_doc(
     return puzzle_doc(
         {
             "name": CONSTRAINT_NAME,
-            "author": author,
-            "comment": comment,
+            "author": "",
+            "comment": NO_RING_RULES_PREFIX + RULE,
             "type": "sudoku",
             "width": N,
             "height": N,

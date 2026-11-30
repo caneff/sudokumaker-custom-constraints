@@ -28,6 +28,7 @@ from link_swap import swap_main
 from manifest import load_manifest
 from minify import minify_file
 from paired_diagonal_board import all_clue_slots, drawing, groups_of
+from paired_diagonal_gen import clues_from_gen
 from sm_document import assert_round_trips, code_constraint, puzzle_doc
 from sudoku_kit.link_codec import encode_link
 
@@ -65,20 +66,7 @@ def read_gen(puzzle_path):
     spec = json.loads(pathlib.Path(puzzle_path).read_text())
     board = fillomino.Board.of(spec["width"], spec["height"], cap=spec["cap"])
     assert [len(row) for row in spec["grid"]] == [board.width] * board.height
-    slots = {(o, d): cells for o, d, cells in all_clue_slots(board.width, board.height)}
-    clues = []
-    for pair in spec["pairs"]:
-        for arrow in pair["arrows"]:
-            key = (tuple(arrow["outside"]), tuple(arrow["direction"]))
-            assert key in slots, f"no diagonal starts at {key}"
-            clues.append(
-                {
-                    "value": pair["value"],
-                    "outside": key[0],
-                    "direction": key[1],
-                    "cells": slots[key],
-                }
-            )
+    clues = clues_from_gen(spec["pairs"], all_clue_slots(board.width, board.height))
     givens = {(r, c): spec["grid"][r][c] for r, c in spec["givens"]}
     return board, spec["grid"], clues, givens
 
@@ -88,9 +76,6 @@ def board_doc(
     clues,
     givens,
     component_paths=(FILLOMINO_COMPONENT, SHARED_COMPONENT),
-    *,
-    author="",
-    keep_comments=False,
 ):
     """The board's document: `givens` the only filled cells, one group and one
     arrow with its text per clue, and the digits 1 to the board's cap on offer.
@@ -104,7 +89,7 @@ def board_doc(
     return puzzle_doc(
         {
             "name": CONSTRAINT_NAME,
-            "author": author,
+            "author": "",
             "comment": RULE.format(cap=board.cap),
             "type": "custom",
             "width": board.width,
@@ -116,9 +101,9 @@ def board_doc(
                 {"type": 0},
                 code_constraint(
                     CONSTRAINT_NAME,
-                    minify_file(HERE / "main.js", keep_comments),
+                    minify_file(HERE / "main.js"),
                     [
-                        (name, minify_file(path, keep_comments))
+                        (name, minify_file(path))
                         for name, path in zip(names, component_paths, strict=True)
                     ],
                     groups=groups_of(clues, board.width),

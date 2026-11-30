@@ -21,9 +21,9 @@ and opens "Normal sudoku rules apply." (`rules_prefix = "ringless"`).
 
 | File | Holds |
 | --- | --- |
-| `generate.py` | A random grid, pairs of diagonal clues placed on it, givens carved to CP-SAT minimality. `--hi N` is a keep test: a board the app's own search cannot finish within N branch points on those minimal givens is dropped, never given extra givens |
+| `generate.py` | A random grid, pairs of diagonal clues placed on it, givens carved down. The givens are minimal for CP-SAT: every removal the carve tried within its 10 s limit leaves several solutions, and a given whose removal proof timed out is kept (the run prints how many). `--hi N` is a keep test: a board the app's own search cannot finish within N branch points on those givens is dropped, never given extra givens |
 | `gen.json` | The board data: the solution, each pair's value and its two arrows (outside cell and direction), the given cells. No diagonal's cells are stored |
-| `diagonal_model.py` | This folder's own diagonal geometry (`all_clue_slots`) and the CP-SAT board, posting one `paired_diagonal_model.add_pair` per value |
+| `diagonal_model.py` | The CP-SAT board, posting one `paired_diagonal_model.add_pair` per value; the diagonals are the shared `examples/_shared/paired_diagonal_board.py`'s (`all_clue_slots`), as are the groups and the drawing. Placement, carving and the seed loop are `examples/_shared/paired_diagonal_gen.py`'s |
 | `build_link.py` | `gen.json` to `PUZZLE_LINK.txt`: proves the board unique, walks each arrow's cells, writes one group per clue and a type-2002 symbols constraint with the value as text and an arrow per clue |
 | `main.js` | `// #include ../_shared/paired-diagonal-main.js`: pairs the groups by value, one component per pair |
 
@@ -45,14 +45,15 @@ givens, within 3000 branch points. The hunt: 252 seeds in six parallel ranges
 rest), 44 kept, 208 dropped, none padded. Of the kept boards, seed 522 has the
 fewest givens: 6, 7 pairs, 997 branch points at the shipped cap.
 
-The walk is this folder's, not the bundle's outer-clue helper, whose corner
+The walk is the shared `paired_diagonal_board.py`'s, not the bundle's outer-clue helper, whose corner
 clues are wrong on a non-square board. The arrow's document shape, read from the
 live editor, is in `docs/patterns.md` (type 2002, `arrow`).
 
 ## Checks
 
 - `build_link.test.py`: the committed link is byte for byte what `build_link.py`
-  writes from `gen.json`; CP-SAT proves the board unique; the geometry, the
+  writes from `gen.json`; CP-SAT proves the board unique and every given needed
+  (each removal proves in under 0.3 s); the geometry, the
   drawing and the failure modes of the builder.
 - `end-to-end.test.mjs`: the app's real solver, run in Node through the shared
   bundle-solve library on the code embedded in the link, finds `gen.json`'s one

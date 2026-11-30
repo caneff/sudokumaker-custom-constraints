@@ -29,14 +29,21 @@ text states all of it and carries no sudoku sentence (`rules_prefix = "none"`).
 
 | File | Holds |
 | --- | --- |
-| `generate.py` | A random fillomino grid (`fillomino/generate.py`'s sampler), pairs of diagonal clues placed on it, givens carved to CP-SAT minimality. A board is kept only if it has a look-and-say clue that counts a digit inside a value of 10 or more and a diagonal past the exact-walk cap; `--hi N` also drops a board the app's own search cannot finish within N branch points |
+| `generate.py` | A random fillomino grid (`fillomino/generate.py`'s sampler), pairs of diagonal clues placed on it, givens carved down. A board is kept only if it has a look-and-say clue that counts a digit inside a value of 10 or more and a diagonal past the exact-walk cap; `--hi N` also drops a board the app's own search cannot finish within N branch points |
 | `gen.json` | The board data: the solution, each pair's value and its two arrows (outside cell and direction), the given cells. No diagonal's cells are stored |
 | `board_model.py` | The CP-SAT board: `fillomino/generate.py`'s model plus one `paired_diagonal_model.add_pair` per value |
 | `build_link.py` | `gen.json` to `PUZZLE_LINK.txt`: proves the board unique, walks each arrow's cells with the shared geometry, writes one group per clue and the shared type-2002 arrows and labels |
 | `main.js` | Includes the fillomino main code and the shared paired-diagonal main code |
 
 The geometry, the groups and the drawing are `examples/_shared/paired_diagonal_board.py`,
+and the placement, the carve and the seed loop `examples/_shared/paired_diagonal_gen.py`,
 shared with the 9x9 example.
+
+The carve is minimal for CP-SAT up to a time limit: every removal it tried
+within 20 s leaves several solutions, and a given whose removal proof timed out
+is kept, which the run prints (a count of givens kept on a proof timeout). This
+board's 11 givens were each checked needed by the controller's 600 s CP-SAT
+check.
 
 The shipped board came from
 `uv run examples/fillomino-paired-diagonals/generate.py --seed 1 --seeds 1 --pairs 6 --hi 20000 --out gen.json`
