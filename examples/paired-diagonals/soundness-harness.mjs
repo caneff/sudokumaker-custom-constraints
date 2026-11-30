@@ -4,11 +4,12 @@
 // states built around it, and its `validate` accepts the solution. The
 // component's own pools, with their crossing kinds and both sides of the
 // length cap, are examples/_shared/soundness-harness.mjs; what this adds is
-// the real board's pairs, as main code registers them.
+// the real board's pairs, as main code registers them, with the board's rows,
+// columns and boxes declared, so the exact walk keeps a box's cells distinct.
 
 import assert from 'assert'
 import { join } from 'path'
-import { construct, finishHarness, fuzzSoundness, installGlobals, makeIo, makeRng, makeSeeder } from '../_shared/harness-lib.mjs'
+import { construct, finishHarness, fuzzSoundness, installGlobals, makeIo, makeRng, makeSeeder, sudokuHouses } from '../_shared/harness-lib.mjs'
 import { digitsOf, linkDocument, registeredPairs, solution } from './fixture.mjs'
 
 const { load } = makeIo(join(import.meta.dirname, '..', '_shared'))
@@ -33,7 +34,7 @@ for (const [, , cellsA, , cellsB] of registered) {
 
 const result = fuzzSoundness('board', {
   iters: 4000,
-  draw: () => ({ truth, seed, parts: parts.map(p => ({ mod, inst: p.inst })), note: `${registered.length} pairs` })
+  draw: () => ({ truth, houses: sudokuHouses(), seed, parts: parts.map(p => ({ mod, inst: p.inst })), note: `${registered.length} pairs` })
 })
 assert.ok(result.fired > 1000, `only ${result.fired} of 4000 states pruned`)
 finishHarness(result.ok)
