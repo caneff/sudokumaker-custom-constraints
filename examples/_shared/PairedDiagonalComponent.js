@@ -40,7 +40,7 @@
 //
 // #include ../_shared/paired-diagonal.js
 
-const EXACT_LENGTH_CAP = 9
+const EXACT_LENGTH_CAP = 4
 
 const KILLER = 0
 const SAY = 1
