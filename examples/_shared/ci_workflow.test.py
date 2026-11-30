@@ -260,7 +260,9 @@ if __name__ == "__main__":
     assert re.fullmatch(r"actions/cache@\S+", cache["uses"]), cache["uses"]
     assert cache["with"].count("path: ~/.cache/ms-playwright") == 1, cache["with"]
     key = re.search(r"key: (.*)", cache["with"]).group(1)
-    assert f"steps.{version['id']}.outputs." in key, f"key lacks the version: {key}"
+    assert f"steps.{version['id']}.outputs.version " in key, (
+        f"key lacks the version: {key}"
+    )
     download = step(steps, "Download Chromium")
     assert download["run"] == "npx playwright install chromium", download["run"]
     assert download["if"].endswith(
