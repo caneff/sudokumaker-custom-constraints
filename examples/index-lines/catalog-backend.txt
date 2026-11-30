@@ -1,0 +1,20 @@
+/*
+The value of cell i (1-based) represents what cell must have a value i on the line.
+
+These start 0-based, so the 0th cell represents where the 1 must go on the line, etc.
+*/
+for (const group of input.groups) {
+  const name = helpers.naming.getLineName('index line', group.cells)
+  sudoku.addConstraintComponent(new ConsecutiveDigitsSetComponent(name, group.cells))
+
+  const candidates = [];
+
+  for (let j = 0; j < group.cells.length; j++){
+    candidates.push(j+1)
+  }
+  sudoku.addConstraintComponent(new PredefinedCandidatesComponent(name, DigitSet.from(candidates), group.cells))
+
+  for (let i = 0; i < group.cells.length; i++) {
+      sudoku.addConstraintComponent(new IndexComponent(name, i+1, group.cells[i], group.cells))
+  }
+}

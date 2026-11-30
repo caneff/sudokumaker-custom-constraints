@@ -64,6 +64,7 @@
       "UpToNComponent",
       "DutchFlatmatesComponent",
       "GreatestLineComponent",
+      "IndexLinesComponent",
       "RunningStartPairComponent",
       "CustomSkyscraperLineComponent",
       "CustomIndexComponent",
