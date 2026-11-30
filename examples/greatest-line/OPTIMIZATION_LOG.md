@@ -613,5 +613,54 @@ count (#1036's band mode), and its solve time is search, not missing local
 logic.
 
 So a new deduction, however strong within a band, buys at most these 10
-candidates here. Solve time on this board moves with the cost of each
-search node (`update` and the grouped count's sweep), not with more logic.
+candidates here. Wider reasoning does more: the follow-up below corrects
+this section's first conclusion that the board's time is search, not
+missing logic.
+
+### Follow-up: wider scopes, the greatest cell, chains and node cost
+
+Same stall, same day. The scope probe now iterates all scopes of a level to
+one joint fixpoint and posts lines with `line_model._post_line`; on band or
+stack it leaves 420 candidates where the per-cell run above left 424 (the
+4-candidate gap is not explained). Every removal was checked against the
+solution; none was unsound.
+
+| Scope level, all scopes jointly | Candidates left | Cells fixed |
+|-|-|-|
+| one house with its lines | 434 | 10 (the givens) |
+| band or stack | 420 | 10 |
+| a band plus a stack | 365 | 10 |
+| two bands, or two stacks | 81 | 81 (solved) |
+
+**Which cell is G.** For each line, the cells that can still be its greatest
+cell, judged exactly in each scope; summed over the 14 lines:
+
+| Scope | G cells still possible | Lines with G known |
+|-|-|-|
+| the line alone | 41 | 2 |
+| one house, or a band or stack | 41 | 2 |
+| a band plus a stack | 38 | 2 |
+| two bands, or two stacks | 23 | 7 |
+
+With every line's true G given (an oracle), one house and its lines solves
+the whole board, as does every wider level. Knowing which cell is G is what
+the board turns on, and the app's logic and every scope up to a band plus a
+stack leave it open.
+
+**Contradiction chains.** Each stall candidate assumed in turn, the app's own
+logical steps run from there (the start message's per-cell filter mask
+carries the current candidates), the candidate removed when the board
+breaks, to a fixpoint: 14 candidates removed in 3 rounds, chains of 18 to 85
+steps, no digit placed. One assumption plus the app's logic does not crack
+the board.
+
+**Search node cost.** `countSearch` (the app's default solver settings) under
+`node --cpu-prof`: 38,281 branch points, one solution, 35.5 s. The
+component's `update` holds 62% of the time inclusive; the bundle's own
+search the rest. Self time: `groupCount` 27.5%, most of it on the per-group
+scan of free cells that builds `reach` (each call rescans every group: row
+and column runs, bands, stacks and the scattered pairs, though every group
+is a union of the 27 houses); `houseHighDigits` 13.5% (its `rest.filter`
+reads each house's other cells through `getCandidatesBitMask`, per line per
+call); `lineSupport` 5.8% (the cache key `cand.join()`); garbage collection
+4.5%.
