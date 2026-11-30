@@ -1,8 +1,11 @@
 """The JS readings (paired-diagonal.js) and the CP-SAT pair model
-(paired_diagonal_model.py) accept exactly the same fillings of a pair, on random
-short diagonals: multi-digit values, 0 counts and 0-count pairs that hit inside
-a multi-digit value, a leading 0, odd-length, repeated-digit and unparsable
-clues, and diagonals that cross.
+(paired_diagonal_model.py) accept exactly the same fillings, on random short
+diagonals: multi-digit values, 0 counts and 0-count pairs that hit inside a
+multi-digit value, a leading 0, odd-length, repeated-digit and unparsable
+clues, the two diagonals of one pair crossing, and two pairs whose diagonals
+cross, in the same role and in different roles. A filling of two pairs is
+accepted when each pair's reading holds; the model builds both pairs on one
+set of digit counts.
 
     uv run examples/_shared/paired_diagonal_model.test.py
 """
@@ -20,6 +23,7 @@ sys.path.insert(0, str(HERE))
 import paired_diagonal_model as model_under_test
 
 SEED = 1045
+TWO_PAIR_CASES = 200
 RANGES = [(1, 9), (1, 12), (8, 13), (0, 11)]
 
 JS_DRIVER = """
@@ -28,9 +32,8 @@ const out = cases.map(c => {
   const accepted = []
   const values = Array(c.cells).fill(c.lo)
   while (true) {
-    const a = c.a.map(i => values[i])
-    const b = c.b.map(i => values[i])
-    if (pairReading(c.clueA, a, c.clueB, b)) accepted.push(values.slice())
+    const holds = p => pairReading(p.clueA, p.a.map(i => values[i]), p.clueB, p.b.map(i => values[i]))
+    if (c.pairs.every(holds)) accepted.push(values.slice())
     let k = c.cells - 1
     while (k >= 0 && values[k] === c.hi) values[k--] = c.lo
     if (k < 0) break
@@ -42,18 +45,28 @@ console.log(JSON.stringify(out))
 """
 
 
+class Pair:
+    def __init__(self, clue_a, a, clue_b, b):
+        self.clue_a, self.a, self.clue_b, self.b = clue_a, a, clue_b, b
+
+    def as_json(self):
+        return {"clueA": self.clue_a, "a": self.a, "clueB": self.clue_b, "b": self.b}
+
+    def __repr__(self):
+        return f"{self.clue_a!r}/{self.clue_b!r} on cells {self.a}/{self.b}"
+
+
 class Case:
-    def __init__(self, clue_a, clue_b, a, b, cells, lo, hi):
-        self.clue_a, self.clue_b = clue_a, clue_b
-        self.a, self.b, self.cells = a, b, cells
-        self.lo, self.hi = lo, hi
+    def __init__(self, pairs, cells, lo, hi):
+        self.pairs, self.cells, self.lo, self.hi = pairs, cells, lo, hi
+
+    @classmethod
+    def one(cls, clue_a, clue_b, a, b, cells, lo, hi):
+        return cls([Pair(clue_a, a, clue_b, b)], cells, lo, hi)
 
     def as_json(self):
         return {
-            "clueA": self.clue_a,
-            "clueB": self.clue_b,
-            "a": self.a,
-            "b": self.b,
+            "pairs": [p.as_json() for p in self.pairs],
             "cells": self.cells,
             "lo": self.lo,
             "hi": self.hi,
@@ -76,15 +89,16 @@ def model_accepts(case):
     model = cp_model.CpModel()
     cells = [model.NewIntVar(case.lo, case.hi, f"c{i}") for i in range(case.cells)]
     counts = model_under_test.DigitCounts(model, case.lo, case.hi)
-    model_under_test.add_pair(
-        model,
-        counts,
-        case.clue_a,
-        [cells[i] for i in case.a],
-        case.clue_b,
-        [cells[i] for i in case.b],
-        "pair",
-    )
+    for k, pair in enumerate(case.pairs):
+        model_under_test.add_pair(
+            model,
+            counts,
+            pair.clue_a,
+            [cells[i] for i in pair.a],
+            pair.clue_b,
+            [cells[i] for i in pair.b],
+            f"pair{k}",
+        )
     found = set()
 
     class Collect(cp_model.CpSolverSolutionCallback):
@@ -121,6 +135,15 @@ def random_clue(rng, digits):
     return "".join(f"{rng.randint(0, 3)}{d}" for d in named)
 
 
+def random_pair_clue(rng, diagonals, cells, lo, hi, digits):
+    """Mostly the sum of a random filling of one of the diagonals, which the
+    other diagonal may then satisfy as look-and-say (`12`: sum 12, one 2)."""
+    if rng.random() < 0.7:
+        filling = [rng.randint(lo, hi) for _ in range(cells)]
+        return str(sum(filling[i] for i in rng.choice(diagonals))).zfill(2)
+    return random_clue(rng, digits)
+
+
 def random_case(rng):
     lo, hi = rng.choice(RANGES)
     cells = rng.randint(2, 4)
@@ -139,16 +162,59 @@ def random_case(rng):
     used = sorted(set(cells_a) | set(cells_b))
     cells = max(used) + 1
     digits = sorted({int(ch) for v in range(lo, hi + 1) for ch in str(v)})
-    if rng.random() < 0.7:
-        # the sum of a random filling of one diagonal, which the other
-        # diagonal may then satisfy as look-and-say (`12`: sum 12, one 2)
-        filling = [rng.randint(lo, hi) for _ in range(cells)]
-        clue_a = str(sum(filling[i] for i in rng.choice([cells_a, cells_b])))
-        clue_a = clue_a.zfill(2)
-    else:
-        clue_a = random_clue(rng, digits)
+    clue_a = random_pair_clue(rng, [cells_a, cells_b], cells, lo, hi, digits)
     clue_b = clue_a if rng.random() < 0.8 else random_clue(rng, digits)
-    return Case(clue_a, clue_b, cells_a, cells_b, cells, lo, hi)
+    return Case.one(clue_a, clue_b, cells_a, cells_b, cells, lo, hi)
+
+
+def random_two_pair_case(rng):
+    """Two pairs with different clues on 3 or 4 cells, a diagonal of the
+    second sharing a cell with a diagonal of the first."""
+    lo, hi = rng.choice(RANGES)
+    cells = rng.randint(3, 4)
+    digits = sorted({int(ch) for v in range(lo, hi + 1) for ch in str(v)})
+
+    def diagonal():
+        return sorted(rng.sample(range(cells), rng.randint(1, 2)))
+
+    first, second = [diagonal(), diagonal()], [diagonal(), diagonal()]
+    if not any(set(d) & set(e) for d in first for e in second):
+        k = rng.randrange(2)
+        second[k] = sorted(set(second[k]) | {rng.choice(rng.choice(first))})
+    clue_1 = random_pair_clue(rng, first, cells, lo, hi, digits)
+    clue_2 = clue_1
+    while clue_2 == clue_1:
+        clue_2 = random_pair_clue(rng, second, cells, lo, hi, digits)
+    return Case(
+        [
+            Pair(clue_1, first[0], clue_1, first[1]),
+            Pair(clue_2, second[0], clue_2, second[1]),
+        ],
+        cells,
+        lo,
+        hi,
+    )
+
+
+def crossing_roles(case, filling):
+    """For an accepted filling of a two-pair case, the kinds of crossing
+    between the pairs' diagonals: "same" when the two crossing diagonals are
+    both the sum or both the look-and-say clue, "other" when not. In an
+    accepted filling the diagonal that sums to its clue is the sum."""
+
+    def roles(pair):
+        return [
+            (d, sum(filling[i] for i in d) == int(pair.clue_a))
+            for d in (pair.a, pair.b)
+        ]
+
+    first, second = case.pairs
+    return {
+        "same" if r == s else "other"
+        for d, r in roles(first)
+        for e, s in roles(second)
+        if set(d) & set(e)
+    }
 
 
 # Cases the random draw could miss, with a hand-derived answer: a filling the
@@ -156,31 +222,34 @@ def random_case(rng):
 NAMED = {
     # `01` is a sum only of 1, which holds a 1 and so is not "no 1s": a
     # 0-count pair hitting inside a value leaves the pair empty
-    "no-ones": (Case("01", "01", [0, 1], [1], 2, 1, 12), None),
+    "no-ones": (Case.one("01", "01", [0, 1], [1], 2, 1, 12), None),
     # `03`: A = 3 is the sum, B = 1, 1 has no 3 and sums to 2
-    "no-threes": (Case("03", "03", [0], [1, 2], 3, 1, 5), (3, 1, 1)),
+    "no-threes": (Case.one("03", "03", [0], [1, 2], 3, 1, 5), (3, 1, 1)),
     # two diagonals of one pair crossing at cell 1: 1 + 11 = 12 holds no 2,
     # and 2 + 1 holds one
-    "crossing": (Case("12", "12", [0, 1], [1, 2], 3, 1, 12), (2, 1, 11)),
+    "crossing": (Case.one("12", "12", [0, 1], [1, 2], 3, 1, 12), (2, 1, 11)),
     # one diagonal cannot be a sum and not a sum at once
-    "same-diagonal": (Case("12", "12", [0, 1], [0, 1], 2, 1, 12), None),
+    "same-diagonal": (Case.one("12", "12", [0, 1], [0, 1], 2, 1, 12), None),
     # an odd-length clue and a clue naming a digit twice are no look-and-say clue
-    "odd": (Case("211", "211", [0, 1], [1], 2, 1, 12), None),
-    "digit-twice": (Case("1121", "1121", [0, 1], [1], 2, 1, 12), None),
+    "odd": (Case.one("211", "211", [0, 1], [1], 2, 1, 12), None),
+    "digit-twice": (Case.one("1121", "1121", [0, 1], [1], 2, 1, 12), None),
 }
 
 
-def the_json_and_the_model_accept_the_same_fillings():
+def the_js_and_the_model_accept_the_same_fillings():
     rng = random.Random(SEED)
-    cases = [case for case, _ in NAMED.values()] + [
-        random_case(rng) for _ in range(600)
-    ]
+    two_pair = [random_two_pair_case(rng) for _ in range(TWO_PAIR_CASES)]
+    cases = (
+        [case for case, _ in NAMED.values()]
+        + [random_case(rng) for _ in range(600)]
+        + two_pair
+    )
     sizes = []
     accepted_by_case = []
     for case, from_js in zip(cases, js_accepts(cases), strict=True):
         from_model = model_accepts(case)
         assert from_js == from_model, (
-            f"clues {case.clue_a!r}/{case.clue_b!r} on cells {case.a}/{case.b} "
+            f"clues {case.pairs} "
             f"range {case.lo}..{case.hi}: JS-only {sorted(from_js - from_model)[:3]}, "
             f"model-only {sorted(from_model - from_js)[:3]}"
         )
@@ -194,6 +263,17 @@ def the_json_and_the_model_accept_the_same_fillings():
         NAMED, NAMED.values(), accepted_by_case[: len(NAMED)], strict=True
     ):
         assert (member in accepted) if member else not accepted, name
+    kinds = {
+        kind
+        for case, accepted in zip(
+            two_pair, accepted_by_case[-len(two_pair) :], strict=True
+        )
+        for filling in accepted
+        for kind in crossing_roles(case, filling)
+    }
+    assert kinds == {"same", "other"}, (
+        f"two-pair crossings met only in roles {sorted(kinds)}"
+    )
 
 
 def model_reading(kind, clue, values):
@@ -224,6 +304,6 @@ def the_spec_examples_hold_in_the_model():
 
 
 if __name__ == "__main__":
-    the_json_and_the_model_accept_the_same_fillings()
+    the_js_and_the_model_accept_the_same_fillings()
     the_spec_examples_hold_in_the_model()
     print("paired_diagonal_model.test.py: ok")

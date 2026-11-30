@@ -18,7 +18,7 @@ const HERE = import.meta.dirname
 const { load } = makeIo(join(HERE, '..', '_shared'))
 const { load: loadGolden } = makeIo(join(HERE, '.golden'))
 
-installGlobals(1, 9) // the component reads helpers.digits at load time
+installGlobals(1, 9) // the component reads helpers.digits when it runs
 
 const cur = load('PairedDiagonalComponent.js')
 const ref = loadGolden('PairedDiagonalComponent.floor.js')

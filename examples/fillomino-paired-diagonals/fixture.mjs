@@ -1,7 +1,7 @@
 // What the example's tests share: the committed board read three ways. gen.json
-// is the CP-SAT board data, the link is what ships, and `registered` is what
-// the link's own main code makes of its groups, with each constructor recorded
-// instead of run.
+// is the CP-SAT board data, the link is what ships, and `registeredPairs` is
+// what the link's own main code makes of its groups, with each constructor
+// recorded instead of run.
 
 import { readFileSync } from 'fs'
 import { join } from 'path'
@@ -26,10 +26,10 @@ export function linkDocument () {
   return { doc, mine }
 }
 
-// What main code registers on `groups`: the fillomino component's recorded
-// arguments, and one [name, clueA, cellsA, clueB, cellsB] per pair, in
+// What main code registers on `groups` after the fillomino component it
+// registers first: one [name, clueA, cellsA, clueB, cellsB] per pair, in
 // registration order.
-export function registered (groups, main = MAIN) {
+export function registeredPairs (groups, main = MAIN) {
   const puzzle = mockBoard({ width, height })
   const helpers = { cellIds: { getIdFromCoordsSafe: ({ x, y }) => x + y * width } }
   runBackend(main, { puzzle, helpers, input: { groups } })
@@ -38,9 +38,5 @@ export function registered (groups, main = MAIN) {
   for (const c of pairs) {
     if (c.ctor !== 'PairedDiagonalComponent') throw new Error(`registered a ${c.ctor}`)
   }
-  return { fillomino: fillomino.args, pairs: pairs.map(c => c.args) }
+  return pairs.map(c => c.args)
 }
-
-export const registeredPairs = (groups, main = MAIN) => registered(groups, main).pairs
-
-export const digitsOf = cells => cells.map(c => solution[c])

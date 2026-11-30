@@ -205,7 +205,7 @@ export async function solveDocument (doc, { wide = false, stepTypes = null } = {
     const ms = Number(process.hrtime.bigint() - t0) / 1e6
     const solutions = updates
       .filter(m => m.type === 'update' && m.sudokuData)
-      .map(m => gridBufferToDigits(m.sudokuData, doc.puzzle.width * doc.puzzle.height, wide))
+      .map(m => (wide ? gridBufferToValues : gridBufferToDigits)(m.sudokuData, doc.puzzle.width * doc.puzzle.height))
     return { solutions, ms }
   }, { wide, stepTypes })
 }
@@ -261,12 +261,17 @@ export async function logicalSolveDocument (doc, { trace = false } = {}) {
 // so a test can compare the two directly. One character per cell only holds
 // for a single-digit domain; buildStartMessage's maxDigit guard (above) is
 // what stops a two-digit board reaching here unless the caller said `wide`,
-// which reads the values back as a list of numbers.
-function gridBufferToDigits (buffer, cellCount, wide = false) {
-  if (wide) return Array.from({ length: cellCount }, (_, i) => buffer[i * 2])
+// which reads the grid with gridBufferToValues instead.
+function gridBufferToDigits (buffer, cellCount) {
   let out = ''
   for (let i = 0; i < cellCount; i++) out += String(buffer[i * 2])
   return out
+}
+
+// The same buffer read back as a list of numbers, one per cell, row-major:
+// what `wide` solves return, since a value past 9 takes two characters.
+function gridBufferToValues (buffer, cellCount) {
+  return Array.from({ length: cellCount }, (_, i) => buffer[i * 2])
 }
 
 // The stdin protocol of the solver scripts a generator keeps open

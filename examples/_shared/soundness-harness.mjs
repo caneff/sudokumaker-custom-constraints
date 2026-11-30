@@ -1,7 +1,8 @@
 // Soundness of the shared paired diagonal clue component (spec #1043, #1046):
 // across random partial states, `PairedDiagonalComponent.js` never removes a
-// true value, and its `validate` accepts the true solution. It lives here, not
-// in an example, because the component is shared and no example ships it yet.
+// true value, and its `validate` accepts the true solution. It lives here
+// because the component is shared: it fuzzes random boards of every digit
+// range, while each example's own harness covers that example's board.
 //
 // Each state is a board of several pairs. A pair's truth is built, not drawn
 // and filtered: fill the look-and-say diagonal, name one or two digits with
@@ -13,8 +14,8 @@
 // take the bounds; the run fails when a pool misses one of the crossing kinds
 // or the over-cap and under-cap lengths. One more pool (#1057) is a solved
 // 9x9 sudoku with its rows, columns and boxes declared as houses, so the
-// exact walk keeps cells of one box distinct; it fails when no diagonal on
-// the exact walk has two cells in one box.
+// exact sweep keeps cells of one box distinct; it fails when no diagonal on
+// the exact sweep has two cells in one box.
 //
 //   node examples/_shared/soundness-harness.mjs
 
@@ -156,7 +157,14 @@ function drawSudokuBoard (pairs) {
   return { truth, houses, built }
 }
 
-// How many exact-walk diagonals have two cells in one house.
+// The fuzz parts of a board, one component per pair, and the note that names
+// each pair's clue and true values.
+const partsOf = (mod, { built, truth }) => ({
+  parts: built.map(p => ({ mod, inst: construct(mod, `pair ${p.clue}`, p.clue, p.cellsA, p.clue, p.cellsB) })),
+  note: built.map(p => `${p.clue}: ${p.cellsA.map(c => truth[c])} / ${p.cellsB.map(c => truth[c])}`).join('; ')
+})
+
+// How many exact-sweep diagonals have two cells in one house.
 const boxed = (built, houses, cap) => built.flatMap(p => [p.cellsA, p.cellsB])
   .filter(d => d.length <= cap && houses.some(h => d.filter(c => h.includes(c)).length > 1)).length
 
@@ -171,13 +179,11 @@ function sudokuPool (label, { iters }) {
       let board
       do board = drawSudokuBoard(3); while (board.built.length === 0)
       inBox += boxed(board.built, board.houses, REAL_CAP)
-      const parts = board.built.map(p => ({ mod, inst: construct(mod, `pair ${p.clue}`, p.clue, p.cellsA, p.clue, p.cellsB) }))
-      const note = board.built.map(p => `${p.clue}: ${p.cellsA.map(c => board.truth[c])} / ${p.cellsB.map(c => board.truth[c])}`).join('; ')
-      return { truth: board.truth, houses: board.houses, seed, parts, note }
+      return { truth: board.truth, houses: board.houses, seed, ...partsOf(mod, board) }
     }
   })
-  console.log(`${label}: ${inBox} exact-walk diagonals with two cells in one house`)
-  assert.ok(inBox > 0, `${label}: no exact-walk diagonal crosses a house`)
+  console.log(`${label}: ${inBox} exact-sweep diagonals with two cells in one house`)
+  assert.ok(inBox > 0, `${label}: no exact-sweep diagonal crosses a house`)
   assert.ok(result.fired > iters / 4, `${label}: only ${result.fired} of ${iters} states pruned`)
   return result
 }
@@ -193,9 +199,7 @@ function pool (label, { lo, hi, width, height, cap, iters }) {
       let board
       do board = drawBoard(width, height, 3, lo, hi); while (board.built.length === 0)
       coverage(board.built, cap, tally)
-      const parts = board.built.map(p => ({ mod, inst: construct(mod, `pair ${p.clue}`, p.clue, p.cellsA, p.clue, p.cellsB) }))
-      const note = board.built.map(p => `${p.clue}: ${p.cellsA.map(c => board.truth[c])} / ${p.cellsB.map(c => board.truth[c])}`).join('; ')
-      return { truth: board.truth, seed, parts, note }
+      return { truth: board.truth, seed, ...partsOf(mod, board) }
     }
   })
   console.log(`${label}: coverage`, JSON.stringify(tally))

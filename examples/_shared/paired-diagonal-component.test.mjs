@@ -107,9 +107,25 @@ const MAIN = io.read('paired-diagonal-main.js')
     ['PairedDiagonalComponent', '7', [8, 16], '7', [72, 64, 56]]
   ])
 }
-// A value on one clue, or on three, is no pair.
-for (const groups of [[{ value: '5', cells: [0] }], Array(3).fill({ value: '5', cells: [0] })]) {
-  assert.throws(() => runBackend(MAIN, { puzzle: mockRegistrar(), helpers: {}, input: { groups } }), RangeError)
+// A value on one clue, or on three, is no pair: its component stops the solve
+// with a message naming the value and its count, and the well-formed pair
+// beside it still registers.
+for (const [count, groups] of [
+  [1, [{ value: '5', cells: [0] }]],
+  [3, [{ value: '5', cells: [0] }, { value: '5', cells: [1, 9] }, { value: '5', cells: [2] }]]
+]) {
+  const puzzle = mockRegistrar()
+  const pair = [{ value: '12', cells: [40] }, { value: '12', cells: [50, 60] }]
+  runBackend(MAIN, { puzzle, helpers: {}, input: { groups: [...pair, ...groups] } })
+  const [ok, broken, ...rest] = puzzle.registered
+  assert.deepStrictEqual(rest, [], `value on ${count} clues: one component per value`)
+  assert.deepStrictEqual(ok.args.slice(1), ['12', [40], '12', [50, 60]], 'the well-formed pair registers')
+  const inst = construct(exact, ...broken.args)
+  const p = makePuzzle(Object.fromEntries(inst.cells.map(c => [c, 0])), () => range(1, 9))
+  runUpdate(exact, inst, p)
+  assert.strictEqual(p.stopMessage(), `Paired diagonal clues: the value 5 is on ${count} clues, not 2`)
+  const filled = makePuzzle(Object.fromEntries(inst.cells.map(c => [c, 5])), (c, v) => [v])
+  assert.strictEqual(exact.validate(inst, filled), false, `value on ${count} clues: a full grid is rejected`)
 }
 
 console.log('paired-diagonal-component.test.mjs: ok')

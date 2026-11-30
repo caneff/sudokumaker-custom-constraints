@@ -4,6 +4,9 @@
 //! satisfying its other reading. Main code (`paired-diagonal-main.js`) builds
 //! one per pair. It reads no houses, no grid size and no 1-9 range: the digit
 //! range is `helpers.digits`, the cells are whatever the two groups hold.
+//! Built with a `refusal` (main code's message for a value on other than two
+//! clues), it is no pair: `update` stops the solve with that message and
+//! `validate` rejects every full grid.
 //!
 //! Each clue has two roles:
 //!   killer-only  its diagonal sums to the clue and is not a look-and-say match
@@ -22,25 +25,25 @@
 //! different pairs need nothing here: the solver links them through the cell.
 //!
 //! How a clue's supports are found, by its length:
-//!   up to EXACT_LENGTH_CAP cells  exact: a walk along the diagonal over the
+//!   up to EXACT_LENGTH_CAP cells  exact: a sweep along the diagonal over the
 //!     states (running sum, count of each digit the clue names), the sum
 //!     capped one past the clue and each count one past its target, since
 //!     only "equal or not" matters. The states reachable from the start
 //!     meet the states that reach a final state of the role. Each clue's
 //!     states and their transitions are tabulated once, in `setParams`.
 //!     Two cells the solver says cannot repeat (`getCellsCanHaveRepeats`,
-//!     a box on a sudoku) stay distinct (#1057): the walk's state also
+//!     a box on a sudoku) stay distinct (#1057): the sweep's state also
 //!     carries the values of the earlier cells a later cell must differ
 //!     from. On a 9x9 diagonal that is at most two values, a run of three
-//!     cells inside one box. A board with no houses walks as before.
+//!     cells inside one box. On a board with no houses the state carries no values.
 //!   longer  bounds: the sum's reachable minimum and maximum, and each named
 //!     digit's lowest and highest reachable count. Neither excludes the other
-//!     reading, so this keeps more than the exact walk; it never keeps less.
+//!     reading, so this keeps more than the exact sweep; it never keeps less.
 //! The cap is 6, set by `just time` on examples/paired-diagonals' board (its
-//! README's Timing table): on diagonals of 7 to 9 cells the exact walk's state
+//! README's Timing table): on diagonals of 7 to 9 cells the exact sweep's state
 //! count costs the app more solve time than the pruning it buys, and caps 4 to 6
 //! tie on the clean rows, so the cap that keeps the most exact pruning won.
-//! Re-timed on #1055's cheaper walk: caps 7 to 9 still fail the two-row rule.
+//! Re-timed on #1055's cheaper sweep: caps 7 to 9 still fail the two-row rule.
 //!
 //! Cost (#1055): each clue keeps its supports per candidate state of its
 //! cells, as Greatest Line's `lineSupport` does (#1018), since the search
@@ -101,12 +104,12 @@ function valuesOf (mask) {
   return out
 }
 
-// One clue's walk, tabulated: `size` states, `next[state * width + v]` the
+// One clue's sweep, tabulated: `size` states, `next[state * width + v]` the
 // state after a cell of value v, and `roles[state]` the roles a diagonal
 // ending there fills. Null when the clue takes the bounds instead: it does
 // not parse, its diagonal is over the cap, or its table is over TABLE_MAX.
 // A state is one integer: the capped sum, then each capped count.
-function buildWalk (clue, length) {
+function buildSweep (clue, length) {
   if (!clueParses(clue) || length > EXACT_LENGTH_CAP) return null
   const { minDigit, maxDigit } = helpers.digits
   const target = Number(clue)
@@ -143,19 +146,19 @@ function buildWalk (clue, length) {
 }
 
 // Which cells of a clue's diagonal cannot repeat, latched per side as
-// `distinct` (null: none, or the walk would outgrow its keys). Asked pairwise
+// `distinct` (null: none, or the sweep would outgrow its keys). Asked pairwise
 // from `update`, where every house is registered, as Greatest Line's
 // `seenMasks` does: it is geometry, fixed once `update` first runs, and a house
 // the solver retires later can only make the latched answer weaker, never a
-// removal unsound. Only a clue on the exact walk asks.
+// removal unsound. Only a clue on the exact sweep asks.
 //   sees[i]   a mask over the earlier positions cell i must differ from
 //   from[i]   the positions whose values the state carries before cell i
 //   check[i]  the indexes into from[i] of the positions cell i must differ from
 //   pick[i]   for each position of from[i + 1], its index into from[i], or -1
 //             for cell i itself
 function distinctPlan (puzzle, side) {
-  const { cells, walk } = side
-  if (walk === null) return null
+  const { cells, sweep } = side
+  if (sweep === null) return null
   const n = cells.length
   const sees = cells.map(() => 0)
   for (let i = 0; i < n; i++) {
@@ -168,27 +171,27 @@ function distinctPlan (puzzle, side) {
     from.push([...Array(i).keys()].filter(j => later & (1 << j)))
   }
   // A key is the table state plus each carried value in radix `width`; past
-  // exact integers the clue walks without distinctness, which is only weaker.
+  // exact integers the clue is swept without distinctness, which is only weaker.
   const most = Math.max(...from.map(f => f.length))
-  if (walk.size * walk.width ** most > Number.MAX_SAFE_INTEGER) return null
+  if (sweep.size * sweep.width ** most > Number.MAX_SAFE_INTEGER) return null
   const check = from.slice(0, n).map((f, i) => f.flatMap((j, t) => (sees[i] & (1 << j) ? [t] : [])))
   const pick = from.slice(0, n).map((f, i) => from[i + 1].map(j => (j === i ? -1 : f.indexOf(j))))
   return { check, pick, carried: from.map(f => f.length) }
 }
 
 // The supports of one side's clue over `masks`, the candidates of its cells
-// in walking order, for the roles in the bit set `wanted`: `[killer, say]`,
+// in order from the arrow, for the roles in the bit set `wanted`: `[killer, say]`,
 // each a mask per cell, or null where the role has no filling or is not
 // wanted. Kept per candidate state (the file header's Cost).
 function supports (instance, side, masks, wanted) {
-  const { clue, walk, cache, distinct } = instance.sides[side]
+  const { clue, sweep, cache, distinct } = instance.sides[side]
   const key = `${wanted}:${masks.join()}`
   let found = cache.get(key)
   if (found === undefined) {
     if (cache.size >= SUPPORT_CACHE_MAX) cache.clear()
     if (!clueParses(clue)) found = [null, null]
-    else if (walk !== null && distinct) found = walkDistinct(walk, distinct, masks, wanted)
-    else if (walk !== null) found = walkSupports(walk, masks, wanted)
+    else if (sweep !== null && distinct) found = sweepDistinct(sweep, distinct, masks, wanted)
+    else if (sweep !== null) found = sweepSupports(sweep, masks, wanted)
     else {
       const both = boundsSupports(clue, masks)
       found = [KILLER, SAY].map(role => (wanted & (1 << role) ? both[role] : null))
@@ -198,11 +201,11 @@ function supports (instance, side, masks, wanted) {
   return found
 }
 
-// The exact walk over a clue's table. Forward: the states reachable before
+// The exact sweep over a clue's table. Forward: the states reachable before
 // each cell. Backward: the wanted roles each reachable state can still end
 // in, and the supports read off the transitions that keep a role.
-function walkSupports (walk, masks, wanted) {
-  const { size, width, next, roles } = walk
+function sweepSupports (sweep, masks, wanted) {
+  const { size, width, next, roles } = sweep
   const n = masks.length
   const cells = masks.map(valuesOf)
   const seen = new Uint8Array(size * (n + 1))
@@ -239,13 +242,13 @@ function walkSupports (walk, masks, wanted) {
   return [KILLER, SAY].map(role => (ends[0] & (1 << role) ? out[role] : null))
 }
 
-// The exact walk with cells kept distinct (`distinctPlan`). A state before
+// The exact sweep with cells kept distinct (`distinctPlan`). A state before
 // cell i is a key: the table state plus the values of `from[i]`, packed in
 // radix `width`. Layers are key lists, deduplicated per layer; the backward
-// pass reads each key's roles from a map. Same result as `walkSupports` when
+// pass reads each key's roles from a map. Same result as `sweepSupports` when
 // no two cells see each other.
-function walkDistinct (walk, plan, masks, wanted) {
-  const { size, width, next, roles } = walk
+function sweepDistinct (sweep, plan, masks, wanted) {
+  const { size, width, next, roles } = sweep
   const { check, pick, carried } = plan
   const n = masks.length
   const cells = masks.map(valuesOf)
@@ -334,7 +337,7 @@ function boundsSupports (clue, masks) {
 }
 
 // One case's kept mask per cell, or null when the case is dead. At a
-// crossing each re-walk asks for the one role its case needs.
+// crossing each re-sweep asks for the one role its case needs.
 function caseKeeps (instance, masksA, masksB, roleA, roleB, baseA, baseB) {
   const { shared } = instance
   const cellsA = instance.sides[0].cells
@@ -363,14 +366,16 @@ function getAffectedCells (clueA, cellsA, clueB, cellsB) {
   return [...new Set([...cellsA, ...cellsB])]
 }
 
-function setParams (instance, clueA, cellsA, clueB, cellsB) {
+function setParams (instance, clueA, cellsA, clueB, cellsB, refusal = null) {
   instance.clueA = clueA
   instance.cellsA = cellsA
   instance.clueB = clueB
   instance.cellsB = cellsB
-  // Per clue, fixed for the solve: its walk's table, and its supports cache.
+  instance.refusal = refusal
+  if (refusal !== null) return
+  // Per clue, fixed for the solve: its sweep's table, and its supports cache.
   instance.sides = [[clueA, cellsA], [clueB, cellsB]].map(([clue, cells]) =>
-    ({ clue, cells, walk: buildWalk(clue, cells.length), cache: new Map() }))
+    ({ clue, cells, sweep: buildSweep(clue, cells.length), cache: new Map() }))
   // Geometry, fixed for the solve: the (index in A, index in B) of each cell
   // the two diagonals share.
   instance.shared = []
@@ -378,6 +383,10 @@ function setParams (instance, clueA, cellsA, clueB, cellsB) {
 }
 
 function * update (instance, puzzle) {
+  if (instance.refusal !== null) {
+    yield puzzle.stop(instance.refusal)
+    return
+  }
   const { cellsA, cellsB } = instance
   if (!instance.latched) {
     for (const side of instance.sides) side.distinct = distinctPlan(puzzle, side)
@@ -412,6 +421,7 @@ function * update (instance, puzzle) {
 
 function validate (instance, puzzle) {
   const { clueA, cellsA, clueB, cellsB } = instance
+  if (instance.refusal !== null) return false
   if (!puzzle.getCellsAreFilled([...cellsA, ...cellsB])) return true
   const values = cells => cells.map(c => puzzle.getValue(c))
   return pairReading(clueA, values(cellsA), clueB, values(cellsB))
