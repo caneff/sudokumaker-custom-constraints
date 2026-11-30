@@ -12,6 +12,8 @@ import assert from 'assert'
 import { decodeLinkFile, solveDocument } from '../_shared/bundle-solve-lib.mjs'
 import { LINK, cap, gen, height, linkDocument, solution, width } from './fixture.mjs'
 
+// The app's own default: wide digits, and no logic steps between branch points.
+const APP = { wide: true, stepTypes: [] }
 const { doc, mine } = linkDocument()
 {
   const { type, width: w, height: h, minDigit, maxDigit, comment } = doc.puzzle
@@ -26,7 +28,7 @@ const { doc, mine } = linkDocument()
 }
 
 // The app's own search, to the end: one solution, gen.json's.
-const found = await solveDocument(structuredClone(decodeLinkFile(LINK)), { wide: true })
+const found = await solveDocument(structuredClone(decodeLinkFile(LINK)), APP)
 assert.deepStrictEqual(found.solutions, [solution], 'the app finds gen.json\'s one solution')
 
 // The solution entered as a whole grid is accepted, and a grid that breaks the
@@ -36,7 +38,7 @@ const entered = grid => {
   d.puzzle.cells = grid.map(value => ({ value }))
   return d
 }
-const solutionsOf = d => solveDocument(d, { wide: true }).then(
+const solutionsOf = d => solveDocument(d, APP).then(
   r => r.solutions,
   err => (/rejected the initial grid/.test(err.message) ? [] : Promise.reject(err))
 )

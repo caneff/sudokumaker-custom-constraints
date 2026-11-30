@@ -147,9 +147,9 @@ function loadWorker () {
 // worker to `run`, under the error trap below; resolves to what `run`
 // returns. `verbose` is the start message's flag. Throws when the solver
 // rejects the initial grid.
-async function withStartedWorker (doc, run, { verbose = false, wide = false } = {}) {
+async function withStartedWorker (doc, run, { verbose = false, wide = false, stepTypes = null } = {}) {
   const worker = loadWorker()
-  const start = { ...buildStartMessage(doc, { stepTypes: Object.values(worker.LogicStepType), wide }), verbose }
+  const start = { ...buildStartMessage(doc, { stepTypes: stepTypes ?? Object.values(worker.LogicStepType), wide }), verbose }
 
   // Every error path in the bundle -- a bad initial grid, a custom
   // component's `initialize`/`update`/`validate` throwing, the main backend
@@ -194,8 +194,10 @@ async function withStartedWorker (doc, run, { verbose = false, wide = false } = 
 // default, so this time is not the app's cold-search time
 // (docs/research/2026-11-29-app-search-vs-autostep/). A solution is a digit
 // string, one character per cell; with `wide` a board may offer digits past 9
-// and a solution is the list of its cells' values instead.
-export async function solveDocument (doc, { wide = false } = {}) {
+// and a solution is the list of its cells' values instead. `stepTypes: []` is
+// the app's own default (no logic between branch points), which a board whose
+// components make the logic steps slow needs to finish in Node.
+export async function solveDocument (doc, { wide = false, stepTypes = null } = {}) {
   const t0 = process.hrtime.bigint()
   return withStartedWorker(doc, worker => {
     worker.onmessage({ data: { type: 'findAll' } })
@@ -205,7 +207,7 @@ export async function solveDocument (doc, { wide = false } = {}) {
       .filter(m => m.type === 'update' && m.sudokuData)
       .map(m => gridBufferToDigits(m.sudokuData, doc.puzzle.width * doc.puzzle.height, wide))
     return { solutions, ms }
-  }, { wide })
+  }, { wide, stepTypes })
 }
 
 // The most single steps one logical solve may take: each step places a digit
