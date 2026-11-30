@@ -10,33 +10,16 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "_shared"))
+from paired_diagonal_board import all_clue_slots as board_slots
 from paired_diagonal_model import DigitCounts, add_pair
 from sudoku_kit.cpsat import boxes, solve_unique, sudoku_model
 
 N = 9
-DIRECTIONS = [(1, 1), (1, -1), (-1, 1), (-1, -1)]
 
 
 def all_clue_slots(n=N):
-    """Every place a diagonal clue can sit, as (outside, direction, cells):
-    `outside` the (row, column) of the cell just outside the grid where the
-    arrow stands, `direction` the (row step, column step) it points along, and
-    `cells` the diagonal's cells in walking order from the arrow to the far
-    edge. Each diagonal appears once per end; a corner cell's one-cell
-    diagonal is reached from two outside cells."""
-    slots = []
-    for dr, dc in DIRECTIONS:
-        for r in range(n):
-            for c in range(n):
-                if 0 <= r - dr < n and 0 <= c - dc < n:
-                    continue  # not the first cell of a diagonal in this direction
-                cells = []
-                rr, cc = r, c
-                while 0 <= rr < n and 0 <= cc < n:
-                    cells.append((rr, cc))
-                    rr, cc = rr + dr, cc + dc
-                slots.append(((r - dr, c - dc), (dr, dc), cells))
-    return slots
+    """paired_diagonal_board.all_clue_slots on an n x n board."""
+    return board_slots(n)
 
 
 def build_model(clues, givens=()):

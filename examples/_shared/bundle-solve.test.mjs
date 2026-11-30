@@ -102,19 +102,19 @@ console.log('bundle-solve-lib: buildStartMessage default range 1..9 ok')
 // board already reaches this (examples/skyscraper/PUZZLE_LINK_10x10.txt
 // declares maxDigit 10), so a zero-solution run on such a board must still
 // fail loud rather than report a clean "0 solutions".
-{
-  const doc = {
-    puzzle: {
-      type: 'custom',
-      width: 10,
-      height: 10,
-      maxDigit: 10,
-      cells: Array(100).fill({}),
-      constraints: []
-    }
+const wideDoc = {
+  puzzle: {
+    type: 'custom',
+    width: 10,
+    height: 10,
+    maxDigit: 10,
+    cells: Array(100).fill({}),
+    constraints: []
   }
-  assert.throws(() => buildStartMessage(doc), /maxDigit 10 is not a single digit/)
 }
+assert.throws(() => buildStartMessage(wideDoc), /maxDigit 10 is not a single digit/)
+// `wide` opts out: the board's digits go past 9 and solutions come back as lists.
+assert.strictEqual(buildStartMessage({ puzzle: { ...wideDoc.puzzle } }, { wide: true }).spec.maxDigit, 10)
 console.log('bundle-solve-lib: buildStartMessage two-digit-maxDigit guard ok')
 
 // buildStartMessage: a non-given value (an outside clue on a frame

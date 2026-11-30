@@ -16,7 +16,6 @@
 
 import argparse
 import json
-import math
 import pathlib
 import sys
 
@@ -24,12 +23,12 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "_shared"))
 sys.path.insert(0, str(HERE))
 
-from diagonal_model import DIRECTIONS, N, all_clue_slots, prove_recorded
+from diagonal_model import N, all_clue_slots, prove_recorded
 from document import NO_RING_RULES_PREFIX
 from link_swap import swap_main
 from manifest import load_manifest
 from minify import minify_file
-from no_ring import LABEL_STYLE
+from paired_diagonal_board import drawing, groups_of
 from sm_document import assert_round_trips, code_constraint, puzzle_doc
 from sudoku_kit.link_codec import encode_link
 
@@ -51,19 +50,6 @@ RULE = (
     "killer diagonal does not also read as its look-and-say clue, and a "
     "look-and-say diagonal does not also add up to its number."
 )
-# Where the arrow and the text stand in their outside cell, as a fraction of a
-# cell along the diagonal's direction from the cell's centre: the arrow on the
-# grid side and the text away from it, so the two never overlap.
-ARROW_SHIFT = 0.28
-TEXT_SHIFT = -0.2
-ARROW_STYLE = {
-    "type": "arrow",
-    "length": 0.3,
-    "headSize": 0.12,
-    "strokeWidth": 0.02,
-    "stroke": "#000000",
-    "fill": "#ffffff",
-}
 
 
 def read_gen(puzzle_path):
@@ -90,46 +76,6 @@ def read_gen(puzzle_path):
     return spec["grid"], clues, givens
 
 
-def drawing(clues):
-    """The type-2002 cosmetic symbols of every clue: an arrow and the clue's
-    value as text, both in the clue's outside cell. `params` holds the four
-    arrow angles then one text style per clue value (a pair shares one), and
-    `symbols` one point per arrow and per text, each indexing `params`."""
-    angles = sorted(
-        {math.degrees(math.atan2(dr, dc)) for dr, dc in DIRECTIONS}, reverse=True
-    )
-    params = [{**ARROW_STYLE, "angle": round(a)} for a in angles]
-    text_index = {}
-    symbols = []
-    for clue in clues:
-        (orow, ocol), (dr, dc) = clue["outside"], clue["direction"]
-        centre = (ocol + 0.5, orow + 0.5)
-        angle = round(math.degrees(math.atan2(dr, dc)))
-        symbols.append(
-            [
-                centre[0] + ARROW_SHIFT * dc,
-                centre[1] + ARROW_SHIFT * dr,
-                next(i for i, p in enumerate(params) if p["angle"] == angle),
-            ]
-        )
-        if clue["value"] not in text_index:
-            text_index[clue["value"]] = len(params)
-            params.append({**LABEL_STYLE, "text": clue["value"]})
-        symbols.append(
-            [
-                centre[0] + TEXT_SHIFT * dc,
-                centre[1] + TEXT_SHIFT * dr,
-                text_index[clue["value"]],
-            ]
-        )
-    return {
-        "name": "Paired Diagonal Clue arrows",
-        "type": 2002,
-        "params": params,
-        "symbols": symbols,
-    }
-
-
 def board_doc(
     clues,
     givens,
@@ -145,10 +91,7 @@ def board_doc(
         for r in range(N)
         for c in range(N)
     ]
-    groups = [
-        {"cells": [r * N + c for r, c in clue["cells"]], "value": clue["value"]}
-        for clue in clues
-    ]
+    groups = groups_of(clues, N)
     return puzzle_doc(
         {
             "name": CONSTRAINT_NAME,

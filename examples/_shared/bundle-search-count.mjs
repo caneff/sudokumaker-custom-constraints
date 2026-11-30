@@ -48,7 +48,8 @@ export async function countSearch (doc, { maxBranchPoints = Infinity } = {}) {
   console.error = (error) => { throw error instanceof Error ? error : new Error(String(error)) }
   try {
     // Strategy: no step types, the app's default for the solutions finder.
-    const start = buildStartMessage(doc, { stepTypes: [] })
+    // Only counts are read, so a board of digits past 9 is no problem (`wide`).
+    const start = buildStartMessage(doc, { stepTypes: [], wide: true })
     await exposed.handleStartMessage(start)
     const init = drain().find(m => m.type === 'init')
     if (!init || !('sudoku' in init)) throw new Error(`solver rejected the initial grid: ${init?.error ?? '(no message)'}`)
