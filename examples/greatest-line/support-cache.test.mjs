@@ -61,9 +61,7 @@ function walk (label, pool, steps) {
   return globalThis.enumerateCalls
 }
 
-// 1-29 is the shipped range: a mask there spans 30 bits, and the cache key
-// must tell two states apart that differ only in a digit above 15.
-for (const [lo, hi] of [[1, 9], [0, 8], [1, 29]]) {
+for (const [lo, hi] of [[1, 9], [0, 8]]) {
   installGlobals(lo, hi)
   // Fewer states than the cache holds: each is enumerated once at most.
   const small = statePool(Math.min(CAP, 12), lo, hi)
@@ -99,4 +97,11 @@ for (const [lo, hi] of [[1, 9], [0, 8], [1, 29]]) {
   }
   assert.notDeepStrictEqual(filtering.filteredSupport(part, cand, 1, 4, 1).keep, filtering.filteredSupport(part, cand, 1, 5, 1).keep, 't = 4 and t = 5 filter differently here, so the check can tell them apart')
 }
+// 1-29 is the shipped range: a mask there spans 30 bits, and the cache key
+// must tell two states apart that differ only in a digit above 15. A 6-cell
+// line is past the enumeration cutoff at 29 digits, so only the answers are
+// compared, through the same walk (the enumeration count does not apply).
+installGlobals(1, 29)
+walk('1-29 within the cap', statePool(40, 1, 29), 400)
+walk('1-29 past the cap', statePool(CAP + 5, 1, 29), 3 * (CAP + 5))
 console.log('PASS')
