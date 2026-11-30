@@ -472,6 +472,16 @@ export const housesOf = (kind, cells) => (kind === 'bare' ? [] : [cells])
 // top to bottom: the houses a column-rule example declares.
 export const columnsOf = width => Array.from({ length: width }, (_, col) => Array.from({ length: width }, (_, row) => row * width + col))
 
+// The 27 houses of a 9x9 sudoku, row-major cell ids: rows, columns, boxes.
+export const sudokuHouses = () => {
+  const nine = [...Array(9).keys()]
+  return [
+    ...nine.map(r => nine.map(c => r * 9 + c)),
+    ...columnsOf(9),
+    ...nine.map(b => nine.map(k => (Math.floor(b / 3) * 3 + Math.floor(k / 3)) * 9 + (b % 3) * 3 + (k % 3)))
+  ]
+}
+
 // Drain a generator of Changes the way the app's runPass does
 // (bundle.claude.js:9006-9030): apply each yielded Change before resuming the
 // generator, and end the drain on the first one that fails -- a stop, or a

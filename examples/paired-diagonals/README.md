@@ -127,3 +127,26 @@ than it saves. The rebuilt link's own rows:
 | 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | paired-diagonals | 500ms | — | — | BASELINE |
 | 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | paired-diagonals after-logical | 400ms | — | — | BASELINE |
 ```
+
+### Distinct cells in the walk (#1057)
+
+The exact walk now keeps two diagonal cells distinct when the solver says they
+cannot repeat (`getCellsCanHaveRepeats`, a box on this board), so a sum or a
+count that needs a value twice inside one box is ruled out. The app's search on
+the shipped board (`examples/_shared/bundle-search-count.mjs`, default solver
+settings, the rebuilt link against the link before it):
+
+| Link | Branch points | Solutions |
+| --- | --- | --- |
+| before #1057 | 997 | 1 |
+| **after #1057** | **930 (0.93×)** | 1 |
+
+`just time paired-diagonals`, same protocol, run in a worktree at the base
+branch with the new component swapped in, so the baseline is the link built
+before #1057. No row was flagged BUSY.
+
+```
+| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | paired-diagonals | 700ms | 600ms | 0.86 | PASS |
+| 2026-11-30 | v2026.10.05-a3aef4c, logic steps: none | paired-diagonals after-logical | 400ms | 400ms | 1.00 | FAIL |
+two-row rule: SHIP
+```

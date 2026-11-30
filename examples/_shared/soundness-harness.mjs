@@ -11,13 +11,16 @@
 // pair and across pairs. The pools cover a 1-9 range and a 1-29 range, each
 // with the real length cap and with the cap patched to 3, so long diagonals
 // take the bounds; the run fails when a pool misses one of the crossing kinds
-// or the over-cap and under-cap lengths.
+// or the over-cap and under-cap lengths. One more pool (#1057) is a solved
+// 9x9 sudoku with its rows, columns and boxes declared as houses, so the
+// exact walk keeps cells of one box distinct; it fails when no diagonal on
+// the exact walk has two cells in one box.
 //
 //   node examples/_shared/soundness-harness.mjs
 
 import assert from 'assert'
 import {
-  construct, finishHarness, fuzzSoundness, installGlobals, makeIo, makeRng, makeSeeder, patchSource
+  construct, finishHarness, fuzzSoundness, installGlobals, makeIo, makeRng, makeSeeder, patchSource, sudokuHouses
 } from './harness-lib.mjs'
 
 const io = makeIo(import.meta.dirname)
@@ -114,6 +117,71 @@ function coverage (built, cap, tally) {
   }
 }
 
+// A solved 9x9 sudoku, shuffled from the base pattern by bands, rows within
+// bands, stacks, columns within stacks and a relabelling, as a cell -> value
+// map, and its 27 houses.
+function sudokuTruth () {
+  const order = () => [0, 1, 2].sort(() => rnd() - 0.5).flatMap(b => [0, 1, 2].sort(() => rnd() - 0.5).map(r => b * 3 + r))
+  const rows = order()
+  const cols = order()
+  const label = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => rnd() - 0.5)
+  const truth = {}
+  for (let r = 0; r < 9; r++) {
+    for (let c = 0; c < 9; c++) truth[r * 9 + c] = label[(rows[r] * 3 + Math.floor(rows[r] / 3) + cols[c]) % 9]
+  }
+  return { truth, houses: sudokuHouses() }
+}
+
+// Up to `pairs` pairs on a solved sudoku: a look-and-say clue read off one
+// diagonal, kept when some other diagonal sums to it and the pair reading
+// holds. The grid is fixed, so the killer diagonal is searched for, not filled.
+function drawSudokuBoard (pairs) {
+  const { truth, houses } = sudokuTruth()
+  const built = []
+  for (let k = 0; k < pairs; k++) {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      const say = randomDiagonal(9, 9)
+      const clue = sayClue(say.map(c => truth[c]))
+      if (clue === null) continue
+      const killer = Array.from({ length: 30 }, () => randomDiagonal(9, 9)).find(d =>
+        d.reduce((sum, c) => sum + truth[c], 0) === Number(clue) &&
+        pairReading(clue, d.map(c => truth[c]), clue, say.map(c => truth[c])))
+      if (killer === undefined) continue
+      built.push(rnd() < 0.5
+        ? { clue, cellsA: killer, cellsB: say, roleA: 'killer', roleB: 'say' }
+        : { clue, cellsA: say, cellsB: killer, roleA: 'say', roleB: 'killer' })
+      break
+    }
+  }
+  return { truth, houses, built }
+}
+
+// How many exact-walk diagonals have two cells in one house.
+const boxed = (built, houses, cap) => built.flatMap(p => [p.cellsA, p.cellsB])
+  .filter(d => d.length <= cap && houses.some(h => d.filter(c => h.includes(c)).length > 1)).length
+
+function sudokuPool (label, { iters }) {
+  installGlobals(1, 9)
+  const mod = loadWithCap(REAL_CAP)
+  const seed = makeSeeder(rnd, [1, 2, 3, 4, 5, 6, 7, 8, 9])
+  let inBox = 0
+  const result = fuzzSoundness(label, {
+    iters,
+    draw: () => {
+      let board
+      do board = drawSudokuBoard(3); while (board.built.length === 0)
+      inBox += boxed(board.built, board.houses, REAL_CAP)
+      const parts = board.built.map(p => ({ mod, inst: construct(mod, `pair ${p.clue}`, p.clue, p.cellsA, p.clue, p.cellsB) }))
+      const note = board.built.map(p => `${p.clue}: ${p.cellsA.map(c => board.truth[c])} / ${p.cellsB.map(c => board.truth[c])}`).join('; ')
+      return { truth: board.truth, houses: board.houses, seed, parts, note }
+    }
+  })
+  console.log(`${label}: ${inBox} exact-walk diagonals with two cells in one house`)
+  assert.ok(inBox > 0, `${label}: no exact-walk diagonal crosses a house`)
+  assert.ok(result.fired > iters / 4, `${label}: only ${result.fired} of ${iters} states pruned`)
+  return result
+}
+
 function pool (label, { lo, hi, width, height, cap, iters }) {
   installGlobals(lo, hi)
   const mod = loadWithCap(cap)
@@ -149,6 +217,7 @@ const results = [
     pool('1-9, 9x9, real cap ', { lo: 1, hi: 9, width: 9, height: 9, cap: REAL_CAP, iters: 5000 }),
     pool('1-9, 9x9, cap 3    ', { lo: 1, hi: 9, width: 9, height: 9, cap: 3, iters: 5000 })
   ]),
+  sudokuPool('1-9, 9x9 sudoku   ', { iters: 3000 }),
   ...covered('1-29', [
     pool('1-29, 12x11, real  ', { lo: 1, hi: 29, width: 12, height: 11, cap: REAL_CAP, iters: 2000 }),
     pool('1-29, 7x6, cap 3   ', { lo: 1, hi: 29, width: 7, height: 6, cap: 3, iters: 5000 })
