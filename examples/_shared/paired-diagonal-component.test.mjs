@@ -16,9 +16,10 @@ const CAP = /^const EXACT_LENGTH_CAP = \d+$/m
 const bounds = io.load('PairedDiagonalComponent.js', [], src => patchSource(src, CAP, 'const EXACT_LENGTH_CAP = 1'))
 
 // One update of a pair on cells seeded with `cands` (cell -> candidate array).
-// Returns each cell's candidates, sorted, or 'stop'.
-function run (mod, cands, clueA, cellsA, clueB, cellsB) {
-  const p = makePuzzle(Object.fromEntries(Object.keys(cands).map(c => [c, 0])), c => cands[c])
+// Returns each cell's candidates, sorted, or 'stop'. `houses` are the
+// all-different groups the board declares (makePuzzleApi's).
+function run (mod, cands, clueA, cellsA, clueB, cellsB, houses = []) {
+  const p = makePuzzle(Object.fromEntries(Object.keys(cands).map(c => [c, 0])), c => cands[c], { houses })
   const inst = construct(mod, 'pair', clueA, cellsA, clueB, cellsB)
   runUpdate(mod, inst, p)
   if (p.stopMessage() !== null) return 'stop'
@@ -56,6 +57,29 @@ assert.strictEqual(run(exact, { 0: [2], 5: [2] }, '12', [0], '12', [5]), 'stop')
 installGlobals(1, 9)
 assert.deepStrictEqual(run(exact, { 0: [9], 4: range(1, 9), 8: [2, 9] }, '12', [0, 4], '12', [4, 8]),
   { 0: [9], 4: [3], 8: [2] })
+
+// Cells that cannot repeat stay distinct in the walk (#1057). B = [50] holds
+// one 6 and sums to 6, so B is the look-and-say clue and A = [0, 10, 30] the
+// little killer of 16. 7 + 7 + 2 reaches 16 only by repeating 7 in cells 0
+// and 10, which share a box; 7 + 5 + 4 is the one filling left. With no house
+// the repeat stands and nothing is removed.
+{
+  const cands = { 0: [7], 10: [5, 7], 30: [2, 4], 50: [6] }
+  const box = [0, 1, 2, 9, 10, 11, 18, 19, 20]
+  assert.deepStrictEqual(run(exact, cands, '16', [0, 10, 30], '16', [50], [box]),
+    { 0: [7], 10: [5], 30: [4], 50: [6] })
+  assert.deepStrictEqual(run(exact, cands, '16', [0, 10, 30], '16', [50]), cands)
+  // Either way round, and the bounds stay as they were: they never read houses.
+  assert.deepStrictEqual(run(exact, cands, '16', [50], '16', [0, 10, 30], [box]),
+    { 0: [7], 10: [5], 30: [4], 50: [6] })
+  assert.deepStrictEqual(run(bounds, cands, '16', [0, 10, 30], '16', [50], [box]), cands)
+  // A count reachable only by a repeat: B = [40, 50, 60] holds 7s summing to
+  // 21 and no 1, so A = [0, 10] is the look-and-say clue "two 1s", which needs
+  // 1 twice inside one box.
+  const twice = { 0: [1], 10: [1], 40: [7], 50: [7], 60: [7] }
+  assert.strictEqual(run(exact, twice, '21', [0, 10], '21', [40, 50, 60], [box]), 'stop')
+  assert.deepStrictEqual(run(exact, twice, '21', [0, 10], '21', [40, 50, 60]), twice)
+}
 
 // validate: judges only a filled pair, by the pair reading.
 {

@@ -28,6 +28,11 @@
 //!     only "equal or not" matters. The states reachable from the start
 //!     meet the states that reach a final state of the role. Each clue's
 //!     states and their transitions are tabulated once, in `setParams`.
+//!     Two cells the solver says cannot repeat (`getCellsCanHaveRepeats`,
+//!     a box on a sudoku) stay distinct (#1057): the walk's state also
+//!     carries the values of the earlier cells a later cell must differ
+//!     from. On a 9x9 diagonal that is at most two values, a run of three
+//!     cells inside one box. A board with no houses walks as before.
 //!   longer  bounds: the sum's reachable minimum and maximum, and each named
 //!     digit's lowest and highest reachable count. Neither excludes the other
 //!     reading, so this keeps more than the exact walk; it never keeps less.
@@ -45,7 +50,8 @@
 //!
 //! Sound: the true filling is a filling of each clue in its true role, so each
 //! of its values is in that role's support, the true case is alive, and at a
-//! shared cell both supports hold the true value.
+//! shared cell both supports hold the true value. Two cells that cannot repeat
+//! differ in the true filling, so keeping them distinct drops none of it.
 //
 // #include ../_shared/paired-diagonal.js
 
@@ -136,17 +142,52 @@ function buildWalk (clue, length) {
   return { size, width, next, roles }
 }
 
+// Which cells of a clue's diagonal cannot repeat, latched per side as
+// `distinct` (null: none, or the walk would outgrow its keys). Asked pairwise
+// from `update`, where every house is registered, as Greatest Line's
+// `seenMasks` does: it is geometry, fixed once `update` first runs, and a house
+// the solver retires later can only make the latched answer weaker, never a
+// removal unsound. Only a clue on the exact walk asks.
+//   sees[i]   a mask over the earlier positions cell i must differ from
+//   from[i]   the positions whose values the state carries before cell i
+//   check[i]  the indexes into from[i] of the positions cell i must differ from
+//   pick[i]   for each position of from[i + 1], its index into from[i], or -1
+//             for cell i itself
+function distinctPlan (puzzle, side) {
+  const { cells, walk } = side
+  if (walk === null) return null
+  const n = cells.length
+  const sees = cells.map(() => 0)
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < i; j++) if (!puzzle.getCellsCanHaveRepeats([cells[j], cells[i]])) sees[i] |= 1 << j
+  }
+  if (sees.every(m => m === 0)) return null
+  const from = []
+  for (let i = 0; i <= n; i++) {
+    const later = sees.slice(i).reduce((a, b) => a | b, 0)
+    from.push([...Array(i).keys()].filter(j => later & (1 << j)))
+  }
+  // A key is the table state plus each carried value in radix `width`; past
+  // exact integers the clue walks without distinctness, which is only weaker.
+  const most = Math.max(...from.map(f => f.length))
+  if (walk.size * walk.width ** most > Number.MAX_SAFE_INTEGER) return null
+  const check = from.slice(0, n).map((f, i) => f.flatMap((j, t) => (sees[i] & (1 << j) ? [t] : [])))
+  const pick = from.slice(0, n).map((f, i) => from[i + 1].map(j => (j === i ? -1 : f.indexOf(j))))
+  return { check, pick, carried: from.map(f => f.length) }
+}
+
 // The supports of one side's clue over `masks`, the candidates of its cells
 // in walking order, for the roles in the bit set `wanted`: `[killer, say]`,
 // each a mask per cell, or null where the role has no filling or is not
 // wanted. Kept per candidate state (the file header's Cost).
 function supports (instance, side, masks, wanted) {
-  const { clue, walk, cache } = instance.sides[side]
+  const { clue, walk, cache, distinct } = instance.sides[side]
   const key = `${wanted}:${masks.join()}`
   let found = cache.get(key)
   if (found === undefined) {
     if (cache.size >= SUPPORT_CACHE_MAX) cache.clear()
     if (!clueParses(clue)) found = [null, null]
+    else if (walk !== null && distinct) found = walkDistinct(walk, distinct, masks, wanted)
     else if (walk !== null) found = walkSupports(walk, masks, wanted)
     else {
       const both = boundsSupports(clue, masks)
@@ -196,6 +237,69 @@ function walkSupports (walk, masks, wanted) {
     ends = here
   }
   return [KILLER, SAY].map(role => (ends[0] & (1 << role) ? out[role] : null))
+}
+
+// The exact walk with cells kept distinct (`distinctPlan`). A state before
+// cell i is a key: the table state plus the values of `from[i]`, packed in
+// radix `width`. Layers are key lists, deduplicated per layer; the backward
+// pass reads each key's roles from a map. Same result as `walkSupports` when
+// no two cells see each other.
+function walkDistinct (walk, plan, masks, wanted) {
+  const { size, width, next, roles } = walk
+  const { check, pick, carried } = plan
+  const n = masks.length
+  const cells = masks.map(valuesOf)
+  const vals = new Array(Math.max(...carried)).fill(0)
+  // Unpack `key` before cell i into `vals`; return its table state.
+  const unpack = (key, i) => {
+    const s = key % size
+    let code = (key - s) / size
+    for (let t = 0; t < carried[i]; t++) { vals[t] = code % width; code = (code - vals[t]) / width }
+    return s
+  }
+  // The key after cell i takes v from table state s, or -1 when v repeats a
+  // value cell i must differ from. Reads `vals` as `unpack` left it.
+  const step = (i, s, v) => {
+    for (const t of check[i]) if (vals[t] === v) return -1
+    let code = 0
+    const p = pick[i]
+    for (let t = p.length - 1; t >= 0; t--) code = code * width + (p[t] < 0 ? v : vals[p[t]])
+    return next[s * width + v] + size * code
+  }
+  const layers = [[0]]
+  for (let i = 0; i < n; i++) {
+    const seen = new Set()
+    for (const key of layers[i]) {
+      const s = unpack(key, i)
+      for (const v of cells[i]) {
+        const k = step(i, s, v)
+        if (k >= 0) seen.add(k)
+      }
+    }
+    layers.push([...seen])
+  }
+  let ends = new Map()
+  for (const s of layers[n]) ends.set(s, roles[s] & wanted)
+  const out = [new Array(n).fill(0), new Array(n).fill(0)]
+  for (let i = n - 1; i >= 0; i--) {
+    const here = new Map()
+    for (const key of layers[i]) {
+      const s = unpack(key, i)
+      let r = 0
+      for (const v of cells[i]) {
+        const k = step(i, s, v)
+        if (k < 0) continue
+        const e = ends.get(k)
+        if (e & (1 << KILLER)) out[KILLER][i] |= 1 << v
+        if (e & (1 << SAY)) out[SAY][i] |= 1 << v
+        r |= e
+      }
+      here.set(key, r)
+    }
+    ends = here
+  }
+  const start = ends.get(0) || 0
+  return [KILLER, SAY].map(role => (start & (1 << role) ? out[role] : null))
 }
 
 // Keep at each cell the values v that leave the rest able to make up `need`:
@@ -275,6 +379,10 @@ function setParams (instance, clueA, cellsA, clueB, cellsB) {
 
 function * update (instance, puzzle) {
   const { cellsA, cellsB } = instance
+  if (!instance.latched) {
+    for (const side of instance.sides) side.distinct = distinctPlan(puzzle, side)
+    instance.latched = true
+  }
   const masksA = cellsA.map(c => puzzle.getCandidatesBitMask(c))
   const masksB = cellsB.map(c => puzzle.getCandidatesBitMask(c))
   // The masks of the last call that removed nothing (the file header's Cost).
