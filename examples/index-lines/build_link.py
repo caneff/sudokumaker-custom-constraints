@@ -3,6 +3,7 @@
 #
 #   uv run examples/index-lines/build_link.py [--out FILE]
 #   uv run examples/index-lines/build_link.py --catalog --out FILE
+#   uv run examples/index-lines/build_link.py [--catalog] --gen FILE --out FILE
 #   uv run examples/index-lines/build_link.py --component FILE --out FILE [--board LINK]
 #   uv run examples/index-lines/build_link.py --refresh
 #
@@ -15,7 +16,9 @@
 #
 # --catalog builds the same board on the catalog's composition instead
 # (catalog-backend.txt, built-ins only, no component of ours): the baseline the
-# README's timing rows compare against.
+# README's timing rows compare against. --gen builds another board recorded
+# in gen.json's shape instead, such as timing_board.json, the hunted board the
+# second pair of timing rows is measured on.
 
 import argparse
 import json
@@ -41,8 +44,15 @@ RULE = (
     "On an index line, the digit in the Nth cell along the line (starting "
     "from the diamond) is the position along the line where the digit N "
     "appears. E.g. 3214 is a valid line: the 1st digit, 3, says the 3rd "
-    "digit is a 1. Index lines by Marty Sears; this board by ChinStrap."
+    "digit is a 1. Index lines by Marty Sears;"
 )
+
+
+def rules(author):
+    """The board's rules text, crediting `author` (the gen JSON's) for it."""
+    return f"{NO_RING_RULES_PREFIX}{RULE} this board by {author}."
+
+
 # The catalog board's light blue, for the lines and their start diamonds.
 COLOUR = "#9ae9f6ff"
 LINE_STYLE = {"thickness": 0.15, "color": COLOUR}
@@ -63,20 +73,25 @@ CATALOG_BACKEND = (HERE / "catalog-backend.txt").read_text()
 
 
 def read_gen(puzzle_path):
-    """(grid rows, lines, givens) from a gen JSON: `lines` as lists of
+    """(grid rows, lines, givens, author) from a gen JSON: `lines` as lists of
     (row, column) from each line's start, `givens` as {(row, column): digit}."""
     spec = json.loads(pathlib.Path(puzzle_path).read_text())
     lines = [[tuple(cell) for cell in line] for line in spec["lines"]]
     givens = {(r, c): int(spec["grid"][r][c]) for r, c in spec["clues"]}
-    return spec["grid"], lines, givens
+    return spec["grid"], lines, givens, spec["author"]
 
 
 def board_doc(
-    lines, givens, component_path=HERE / f"{TIMED_COMPONENT}.js", *, catalog=False
+    lines,
+    givens,
+    author,
+    component_path=HERE / f"{TIMED_COMPONENT}.js",
+    *,
+    catalog=False,
 ):
-    """The board's document: `givens` the only filled cells, one drawn group,
-    one cosmetic line and one start diamond per line. `catalog` swaps in
-    CATALOG_BACKEND and ships no component."""
+    """The board's document, credited to `author`: `givens` the only filled
+    cells, one drawn group, one cosmetic line and one start diamond per line.
+    `catalog` swaps in CATALOG_BACKEND and ships no component."""
     cells = [
         {"value": givens[r, c], "given": True} if (r, c) in givens else {}
         for r in range(N)
@@ -94,8 +109,8 @@ def board_doc(
     return puzzle_doc(
         {
             "name": CONSTRAINT_NAME,
-            "author": "ChinStrap",
-            "comment": NO_RING_RULES_PREFIX + RULE,
+            "author": author,
+            "comment": rules(author),
             "type": "sudoku",
             "width": N,
             "height": N,
@@ -139,16 +154,16 @@ def build(
     *,
     catalog=False,
 ):
-    grid, lines, givens = read_gen(puzzle_path)
+    grid, lines, givens, author = read_gen(puzzle_path)
     prove_recorded(lines, givens, grid)
-    doc = board_doc(lines, givens, component_path, catalog=catalog)
+    doc = board_doc(lines, givens, author, component_path, catalog=catalog)
     return encode_link(doc), doc
 
 
 def check(link, doc):
     p = assert_round_trips(link, doc)["puzzle"]
     assert (p["type"], p["width"], p["height"]) == ("sudoku", N, N)
-    assert p["comment"] == NO_RING_RULES_PREFIX + RULE
+    assert p["comment"] == rules(p["author"])
     assert all(c.get("given") or c == {} for c in p["cells"]), (
         "a non-given cell holds a value"
     )
@@ -171,17 +186,21 @@ def check(link, doc):
     assert starts == [g[0] for g in groups], "a diamond is not on its line's first cell"
 
 
-def write(out, *, catalog=False):
-    link, doc = build(catalog=catalog)
+def write(out, *, catalog=False, puzzle_path=HERE / "gen.json"):
+    link, doc = build(puzzle_path=puzzle_path, catalog=catalog)
     check(link, doc)
     pathlib.Path(out).write_text(link + "\n")
     print(f"wrote {out} ({len(link)} chars)")
 
 
 def rebuild(args, parser):
-    if args.catalog and args.out is None:
-        parser.error("--catalog builds a comparison link; give --out")
-    write(args.out or HERE / "PUZZLE_LINK.txt", catalog=args.catalog)
+    if (args.catalog or args.gen) and args.out is None:
+        parser.error("--catalog and --gen build a comparison link; give --out")
+    write(
+        args.out or HERE / "PUZZLE_LINK.txt",
+        catalog=args.catalog,
+        puzzle_path=args.gen or HERE / "gen.json",
+    )
 
 
 if __name__ == "__main__":
@@ -190,5 +209,9 @@ if __name__ == "__main__":
         "--catalog",
         action="store_true",
         help="build the board on the catalog's composition (needs --out)",
+    )
+    p.add_argument(
+        "--gen",
+        help="build the board recorded in this gen JSON instead (needs --out)",
     )
     swap_main(HERE, p, rebuild)

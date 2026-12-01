@@ -28,6 +28,7 @@ from sudoku_kit.link_codec import decode_puzzle, encode_link
 
 LINK = HERE / "PUZZLE_LINK.txt"
 GEN = HERE / "gen.json"
+TIMING = HERE / "timing_board.json"
 
 
 def raises(fn, phrase):
@@ -40,7 +41,7 @@ def raises(fn, phrase):
 
 
 if __name__ == "__main__":
-    grid, lines, givens = read_gen(GEN)
+    grid, lines, givens, author = read_gen(GEN)
     cells = {(r, c): int(grid[r][c]) for r in range(N) for c in range(N)}
 
     # The catalog board: 5 lines of 8, 5, 6, 6 and 4 cells, no cell on two,
@@ -125,12 +126,19 @@ if __name__ == "__main__":
         )
         raises(lambda: build(puzzle_path=wrong), "not the board's solution")
 
+    # The hunted timing board (README ## Timing) builds on either backend:
+    # CP-SAT proves it unique and the check passes, crediting the hunt.
+    for catalog in (False, True):
+        link, doc = build(puzzle_path=TIMING, catalog=catalog)
+        check(link, doc)
+        assert doc["puzzle"]["author"] == "a CP-SAT hunt (#1054)"
+
     # The check catches a line drawn from its far end, and a misplaced diamond.
-    bad = board_doc(lines, givens)
+    bad = board_doc(lines, givens, author)
     shapes = next(c for c in bad["puzzle"]["constraints"] if c["type"] == 2000)["lines"]
     shapes[0] = list(reversed(shapes[0]))
     raises(lambda: check(encode_link(bad), bad), "from its start")
-    bad = board_doc(lines, givens)
+    bad = board_doc(lines, givens, author)
     marks = next(c for c in bad["puzzle"]["constraints"] if c["type"] == 2002)[
         "symbols"
     ]
@@ -140,7 +148,7 @@ if __name__ == "__main__":
     # write() checks what it builds before it writes, in both modes: a build
     # that returns the misplaced-diamond board is refused, and nothing lands.
     real_build = build_link.build
-    build_link.build = lambda catalog=False: (encode_link(bad), bad)
+    build_link.build = lambda **_: (encode_link(bad), bad)
     try:
         with tempfile.TemporaryDirectory() as tmp:
             for catalog in (False, True):
