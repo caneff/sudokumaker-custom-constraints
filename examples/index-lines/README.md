@@ -76,7 +76,8 @@ backends find the board's one solution in the solver bundle.
 - `backend.test.mjs`: what `main.js` registers, and the lines it refuses.
 - `index_model.test.py`: the CP-SAT model against the rule as stated.
 - `build_link.test.py`, `end-to-end.test.mjs`: the board, the link and the
-  solver bundle.
+  solver bundle; `build_link.test.py` also builds the hunted timing board on
+  both backends.
 
 ## Timing
 
@@ -101,3 +102,23 @@ warning; a busy machine can only add time, and neither side shows any.
 The app's search, counted in Node (`examples/_shared/bundle-search-count.mjs`,
 the app's default solver settings), reaches 1 branch point and 1 solution on
 either link.
+
+**The catalog composition against this component, on the hunted timing
+board.** ChinStrap's board gives the rule nothing to decide, so Chris ruled
+(2026-12-01) to hunt a pure Index Lines 9x9 the app does search:
+`timing_board.json` (1 given, 6 lines of 9, 7, 9, 4, 7 and 9 cells, proved
+unique by the builder; not shipped). The hunt and its rerun command are in
+`docs/research/2026-12-01-index-lines-timing-hunt/`. Both links were built with
+`build_link.py --gen examples/index-lines/timing_board.json` (`--catalog` for
+the baseline) and timed with `just time-link`, 2026-12-01, 3 reps,
+non-deterministic solve off, no busy-load warning.
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-12-01 | v2026.10.05-a3aef4c, logic steps: none | hunted_catalog.txt (a) vs hunted_component.txt (b) cold | 2100ms | 800ms | 0.38 | pass |
+| 2026-12-01 | v2026.10.05-a3aef4c, logic steps: none | hunted_catalog.txt (a) vs hunted_component.txt (b) after-logical | 1600ms | 100ms | 0.06 | pass |
+
+`just time-link` prints the ratio and no verdict. The verdict column is the
+two-row rule applied to the ratios: both rows are at or under 0.9. The app's
+search, counted in Node, reaches 5032 branch points on the catalog link and
+2057 on the component's, one solution each.
