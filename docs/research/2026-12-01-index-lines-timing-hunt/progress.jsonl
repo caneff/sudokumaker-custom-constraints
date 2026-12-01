@@ -1,0 +1,3 @@
+{"k": 0, "tries": 1, "lens": [8, 5, 7, 7], "givens": 8, "catalog": {"branchPoints": 104, "solutions": 1, "capped": false, "ms": 130}, "component": {"branchPoints": 126, "solutions": 1, "capped": false, "ms": 127}, "s": 0.6}
+{"k": 1, "tries": 8, "lens": [9, 9, 8, 5], "givens": 5, "catalog": {"branchPoints": 919, "solutions": 1, "capped": false, "ms": 652}, "component": {"branchPoints": 1046, "solutions": 1, "capped": false, "ms": 709}, "s": 1.7}
+{"k": 2, "tries": 3, "lens": [9, 7, 9, 4, 7, 9], "givens": 1, "catalog": {"branchPoints": 5032, "solutions": 1, "capped": false, "ms": 2946}, "component": {"branchPoints": 2057, "solutions": 1, "capped": false, "ms": 904}, "s": 4.2}

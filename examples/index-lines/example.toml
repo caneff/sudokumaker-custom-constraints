@@ -1,0 +1,4 @@
+timed_component = "IndexLinesComponent"
+constraint_name = "Index Lines"
+lanes = "single"
+rules_prefix = "ringless"

@@ -1,0 +1,11 @@
+unit(
+    suites=[
+        "build_link.test.py",
+        "index_model.test.py",
+        "backend.test.mjs",
+        "end-to-end.test.mjs",
+        "index-lines.test.mjs",
+        "update-strength.test.mjs",
+        "soundness-harness.mjs",
+    ],
+)
