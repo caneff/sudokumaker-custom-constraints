@@ -1,0 +1,6 @@
+shared_component = "PairedDiagonalComponent"
+timed_component = "PairedDiagonalComponent"
+constraint_name = "Paired Diagonal Fillomino"
+lanes = "single"
+rules_prefix = "none"
+houses = false

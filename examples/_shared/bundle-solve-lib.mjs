@@ -47,7 +47,7 @@ export function decodeLinkFile (linkFile) {
 // (bundle.claude.js:11511 `handleStartMessage({ spec, grid, constraints,
 // strategy, verbose })`). `stepTypes` defaults to FALLBACK_STEP_TYPES for
 // standalone/test use; solveDocument passes the live bundle's own list.
-export function buildStartMessage (doc, { stepTypes = FALLBACK_STEP_TYPES } = {}) {
+export function buildStartMessage (doc, { stepTypes = FALLBACK_STEP_TYPES, wide = false } = {}) {
   const p = doc.puzzle
   const cellCount = p.width * p.height
   if (p.cells.length !== cellCount) {
@@ -71,8 +71,9 @@ export function buildStartMessage (doc, { stepTypes = FALLBACK_STEP_TYPES } = {}
   // skyscraper 10x10 frame link declares maxDigit 10. Check it here, once,
   // before any solve runs, rather than per solution found: a two-digit board
   // with zero solutions would otherwise report a clean "0 solutions" instead
-  // of failing loud.
-  if (maxDigit > 9) throw new Error(`buildStartMessage: maxDigit ${maxDigit} is not a single digit`)
+  // of failing loud. A caller that does not read solutions as strings, or reads
+  // them as number lists (`wide`), opts out.
+  if (maxDigit > 9 && !wide) throw new Error(`buildStartMessage: maxDigit ${maxDigit} is not a single digit`)
   const spec = {
     size: { width: p.width, height: p.height },
     minDigit,
@@ -146,9 +147,9 @@ function loadWorker () {
 // worker to `run`, under the error trap below; resolves to what `run`
 // returns. `verbose` is the start message's flag. Throws when the solver
 // rejects the initial grid.
-async function withStartedWorker (doc, run, { verbose = false } = {}) {
+async function withStartedWorker (doc, run, { verbose = false, wide = false, stepTypes = null } = {}) {
   const worker = loadWorker()
-  const start = { ...buildStartMessage(doc, { stepTypes: Object.values(worker.LogicStepType) }), verbose }
+  const start = { ...buildStartMessage(doc, { stepTypes: stepTypes ?? Object.values(worker.LogicStepType), wide }), verbose }
 
   // Every error path in the bundle -- a bad initial grid, a custom
   // component's `initialize`/`update`/`validate` throwing, the main backend
@@ -191,8 +192,12 @@ async function withStartedWorker (doc, run, { verbose = false } = {}) {
 // every solution found plus the wall-clock time of the whole run. It sends
 // every logic step type; the app's "Find all solutions" button sends none by
 // default, so this time is not the app's cold-search time
-// (docs/research/2026-11-29-app-search-vs-autostep/).
-export async function solveDocument (doc) {
+// (docs/research/2026-11-29-app-search-vs-autostep/). A solution is a digit
+// string, one character per cell; with `wide` a board may offer digits past 9
+// and a solution is the list of its cells' values instead. `stepTypes: []` is
+// the app's own default (no logic between branch points), which a board whose
+// components make the logic steps slow needs to finish in Node.
+export async function solveDocument (doc, { wide = false, stepTypes = null } = {}) {
   const t0 = process.hrtime.bigint()
   return withStartedWorker(doc, worker => {
     worker.onmessage({ data: { type: 'findAll' } })
@@ -200,9 +205,9 @@ export async function solveDocument (doc) {
     const ms = Number(process.hrtime.bigint() - t0) / 1e6
     const solutions = updates
       .filter(m => m.type === 'update' && m.sudokuData)
-      .map(m => gridBufferToDigits(m.sudokuData, doc.puzzle.width * doc.puzzle.height))
+      .map(m => (wide ? gridBufferToValues : gridBufferToDigits)(m.sudokuData, doc.puzzle.width * doc.puzzle.height))
     return { solutions, ms }
-  })
+  }, { wide, stepTypes })
 }
 
 // The most single steps one logical solve may take: each step places a digit
@@ -255,11 +260,18 @@ export async function logicalSolveDocument (doc, { trace = false } = {}) {
 // digit per cell, row-major) -- the same shape as a CP-SAT solution string,
 // so a test can compare the two directly. One character per cell only holds
 // for a single-digit domain; buildStartMessage's maxDigit guard (above) is
-// what stops a two-digit board reaching here at all.
+// what stops a two-digit board reaching here unless the caller said `wide`,
+// which reads the grid with gridBufferToValues instead.
 function gridBufferToDigits (buffer, cellCount) {
   let out = ''
   for (let i = 0; i < cellCount; i++) out += String(buffer[i * 2])
   return out
+}
+
+// The same buffer read back as a list of numbers, one per cell, row-major:
+// what `wide` solves return, since a value past 9 takes two characters.
+function gridBufferToValues (buffer, cellCount) {
+  return Array.from({ length: cellCount }, (_, i) => buffer[i * 2])
 }
 
 // The stdin protocol of the solver scripts a generator keeps open

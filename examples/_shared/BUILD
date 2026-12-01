@@ -30,6 +30,8 @@ javascript_sources(
         "bundle-load.mjs": {"dependencies": [":vendor"]},
         # `// #include ../_shared/bit-helpers.js`.
         "HouseGacComponent.js": {"dependencies": ["./bit-helpers.js:js"]},
+        # `// #include ../_shared/paired-diagonal.js`.
+        "PairedDiagonalComponent.js": {"dependencies": ["./paired-diagonal.js:js"]},
     },
 )
 files(name="vendor", sources=["vendor/*"])
@@ -83,6 +85,7 @@ for file in [
     "manifest.test.py",
     "minify.test.py",
     "recovery-lib.test.mjs",
+    "search_count.test.py",
     "sm_document.test.py",
 ]:
     suite(file, needs=[":data"])
@@ -102,9 +105,19 @@ for file in [
     "dominator.test.mjs",
     "house-gac.test.mjs",
     "line-kind.test.mjs",
+    "paired-diagonal.test.mjs",
     "stamp.test.mjs",
 ]:
     suite(file, needs=[":data", ":js"])
+
+# The paired diagonal clue component, its main code, its support cache and its
+# soundness harness: each reads the component files by path, and the component
+# includes `// #include ../_shared/paired-diagonal.js`.
+for file in ["paired-diagonal-component.test.mjs", "paired-diagonal-cache.test.mjs", "soundness-harness.mjs"]:
+    suite(file, needs=[":data", ":js"])
+
+# Runs paired-diagonal.js in node and compares it with the CP-SAT pair model.
+suite("paired_diagonal_model.test.py", needs=[":data", ":js"])
 
 # Runs dominator.js in node and reads fillomino's generate.py, the CP-SAT model's edges.
 suite(
