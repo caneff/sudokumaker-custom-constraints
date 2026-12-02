@@ -96,9 +96,9 @@ sits there exactly once. Every column gives one hit, so the left clues sum to
 
 This couples every clue on a side: knowing `n - 1` of them fixes the last, and
 partial knowledge tightens the rest. `SideSumComponent` propagates it by bounds.
-`main-global.js` builds the interior's rows and columns once and names the four
-sides off them, so each side comes with its `n` clue cells and a full frame is
-what makes the sum exactly `n`.
+`side-components.js` builds the interior's rows and columns once and walks the
+four sides off them, so each side comes with its `n` clue cells, and having every
+clue on the side is what makes the sum exactly `n`.
 
 The proof leans on the **crossing** lines, not the clued ones: it is column `j`
 holding digit `j` exactly once that gives the one hit per column. So each side

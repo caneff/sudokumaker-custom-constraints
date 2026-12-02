@@ -30,9 +30,10 @@ const board = (W, H) => mockBoard({ width: W, height: H })
 }
 
 // a filtered list is refused, not mispaired
-// The misuse the guard exists for: hit-counts already has a bySide helper, so
-// framePairs(bySide('L')) is a plausible edit, and pairing L0 with L1 would
-// hand a pair component two clues on the same side and the wrong line.
+// The misuse the guard exists for: a backend that filters the lines by side
+// (hit-counts' side-components.js does) could hand that list to framePairs, and
+// pairing L0 with L1 would hand a pair component two clues on the same side and
+// the wrong line.
 {
   const lines = frameLines(board(7, 5))
   assert.throws(() => framePairs(lines.filter(g => g.side === 'L')), /whole frameLines output/)
