@@ -12,6 +12,8 @@ unit(
         "recovery-probe.test.mjs",
     ],
     js_edges={
+        # `// #include ../_shared/chosen-lines.js`.
+        "main-chosen.js": ["examples/_shared/chosen-lines.js:js"],
         # `// #include`, which no import shows.
         "SkyscraperPairComponent.js": ["examples/_shared/line-kind.js:js"],
         "main-global.js": ["examples/_shared/frame-lines.js:js"],

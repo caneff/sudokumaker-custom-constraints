@@ -28,6 +28,8 @@ javascript_sources(
     overrides={
         "bundle-solve-lib.mjs": {"dependencies": ["./link_codec_cli.py:py"]},
         "bundle-load.mjs": {"dependencies": [":vendor"]},
+        # `// #include frame-lines.js`.
+        "chosen-lines.js": {"dependencies": ["./frame-lines.js:js"]},
         # `// #include ../_shared/bit-helpers.js`.
         "HouseGacComponent.js": {"dependencies": ["./bit-helpers.js:js"]},
         # `// #include ../_shared/paired-diagonal.js`.
@@ -172,6 +174,18 @@ for file in ["whole-grid-backends.test.mjs", "whole-grid-mains.test.mjs"]:
             "examples/fillomino/main.js:js",
         ],
     )
+
+# The chosen-lane backends: each outside-clue example's main-chosen.js beside
+# the main-global.js it is compared with, read by path.
+suite(
+    "chosen-backends.test.mjs",
+    needs=[":data", ":js", "examples/outside-sudoku/window-length.js:js"]
+    + [
+        f"examples/{example}/{main}.js:js"
+        for example in ["hit-counts", "numbered-rooms", "outside-sudoku", "running-start", "skyscraper"]
+        for main in ["main-global", "main-chosen"]
+    ],
+)
 
 # Rewrites a skyscraper, an isofill and a 9x9 greatest-line board, which it reads by path.
 suite(

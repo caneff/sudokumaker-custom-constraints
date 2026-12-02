@@ -8,6 +8,8 @@ unit(
         "update-strength.test.mjs",
     ],
     js_edges={
+        # `// #include ../_shared/chosen-lines.js`.
+        "main-chosen.js": ["examples/_shared/chosen-lines.js:js"],
         # `// #include ../_shared/line-kind.js`.
         "NumberedRoomsComponent.js": ["examples/_shared/line-kind.js:js"],
         # `// #include ../_shared/frame-lines.js`.

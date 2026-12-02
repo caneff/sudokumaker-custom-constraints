@@ -6,6 +6,8 @@ unit(
         "zero-clue.test.mjs",
     ],
     js_edges={
+        # `// #include ../_shared/chosen-lines.js`.
+        "main-chosen.js": ["examples/_shared/chosen-lines.js:js"],
         # `// #include ../_shared/line-kind.js` and `../_shared/below.js`.
         "RunningStartComponent.js": [
             "examples/_shared/line-kind.js:js",
