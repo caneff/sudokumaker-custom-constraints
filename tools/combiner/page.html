@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Constraint combiner</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --accent: #5f519e; --edge: #d9d2ee; --fill: #f1eefa; --on: #fff6d6; --muted: #6d667f; --bad: #a0304f; --good: #23704d; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 100rem; padding: 1rem 1.5rem 2rem; background: var(--fill); color: #2b2738; font: 1rem/1.4 system-ui, sans-serif; }
+  h1 { margin: 0 0 .7rem; font-size: 1.5rem; color: var(--accent); }
+  h2 { margin: 0 0 .5rem; font-size: 1.15rem; color: var(--accent); }
+  .panel { background: #fff; border: 2px solid var(--edge); border-radius: 10px; padding: .8rem 1rem; }
+  .base { display: flex; flex-wrap: wrap; gap: .8rem 2rem; align-items: end; margin-bottom: 1rem; }
+  fieldset { border: 0; margin: 0; padding: 0; }
+  legend { padding: 0; font-weight: 700; font-size: .85rem; color: var(--muted); }
+  fieldset label { margin-right: .8rem; }
+  input[type=number] { width: 4.2rem; font: inherit; padding: .2rem .4rem; }
+  .off { color: var(--muted); }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1rem; align-items: start; }
+  @media (max-width: 70rem) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { padding: .4rem .6rem .4rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--edge); }
+  thead th { color: var(--muted); font-size: .85rem; }
+  tr.blocked td { color: var(--muted); }
+  tr.blocked { background: #f6f5f8; }
+  tr.on { background: var(--on); }
+  td.fit { width: 12rem; }
+  .allowed .status { color: var(--good); font-weight: 700; }
+  .blocked .status { font-weight: 700; }
+  summary { cursor: pointer; white-space: nowrap; }
+  ul { margin: .2rem 0 .6rem; padding-left: 1.1rem; }
+  .refusal { color: var(--bad); }
+  #rules { white-space: pre-line; font-size: .85rem; color: var(--muted); }
+  #open { width: 100%; padding: .55rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 700 1rem system-ui, sans-serif; cursor: pointer; }
+  #open:disabled { background: #bdb6d6; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<h1>Constraint combiner</h1>
+<form class="panel base" id="base">
+  <fieldset><legend>Base</legend>
+    <label><input type="radio" name="base" value="sudoku" checked> Sudoku</label>
+    <label class="off"><input type="radio" name="base" value="isofill" disabled> ISOFILL</label>
+    <label class="off"><input type="radio" name="base" value="fillomino" disabled> Fillomino</label>
+    <label class="off"><input type="radio" name="base" value="none" disabled> No base rule</label>
+    <span class="off">(the greyed ones are not built yet)</span>
+  </fieldset>
+  <fieldset><legend>Size</legend>
+    <label><input type="number" id="width" min="1" max="29" value="9" aria-label="Width"> wide</label>
+    <label><input type="number" id="height" min="1" max="29" value="9" aria-label="Height"> tall</label>
+  </fieldset>
+  <fieldset><legend>Digits</legend>
+    <label><input type="number" id="min" min="0" max="29" value="1" aria-label="Lowest digit"> to</label>
+    <label><input type="number" id="max" min="0" max="29" value="9" aria-label="Highest digit"></label>
+  </fieldset>
+  <fieldset><legend>Boxes (blank: picked from the size)</legend>
+    <label><input type="number" id="boxw" min="1" max="29" aria-label="Box width"> wide</label>
+    <label><input type="number" id="boxh" min="1" max="29" aria-label="Box height"> tall</label>
+  </fieldset>
+</form>
+<div class="cols">
+  <main class="panel">
+    <table>
+      <thead><tr><th></th><th>Constraint</th><th>Rule</th><th>Sizes</th><th>Digits</th><th>Fit for this base</th><th>Timing boards</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <aside class="panel">
+    <h2>Your template</h2>
+    <div id="template" aria-live="polite"></div>
+    <button id="open" type="button" disabled>Open in SudokuMaker</button>
+  </aside>
+</div>
+<script>
+const CATALOG = /*CATALOG*/[]
+const SOURCE = 'https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/'
+const SHORT = 'https://sudokumaker.app/p/'
+const GAC = 'house-gac'
+const $ = id => document.getElementById(id)
+
+// `ticked` is what Chris wants, kept across bases; House GAC starts on and is
+// sent only where it fits.
+const ticked = new Set([GAC])
+let fit = null // every row's fit, from the last answer that had one
+let link = null // the built board's link, null while there is none
+let latest = 0 // the newest request's number: an older answer is dropped
+let maxFollowsSize = true // until the highest digit is typed
+
+function el (tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children)
+  return node
+}
+const anchor = (text, href) => el('a', { href, target: '_blank', rel: 'noopener' }, text)
+
+const rows = new Map(CATALOG.map(entry => {
+  const tick = el('input', { type: 'checkbox', checked: ticked.has(entry.key), ariaLabel: entry.name })
+  tick.addEventListener('change', () => {
+    tick.checked ? ticked.add(entry.key) : ticked.delete(entry.key)
+    refresh()
+  })
+  const name = el('td', {}, el('strong', {}, entry.name), el('br'), anchor('source', SOURCE + entry.key))
+  for (const t of entry.templates) name.append(el('br'), anchor(`open ${t.label}`, SHORT + t.id))
+  const boards = el('ul')
+  for (const b of entry.timing) boards.append(el('li', {}, anchor(b.label, SHORT + b.id), b.note && ` (${b.note})`))
+  const status = el('td', { className: 'fit' })
+  const row = el('tr', {},
+    el('td', {}, ...(entry.templates.length ? [] : [tick])), name, el('td', {}, entry.rule),
+    el('td', {}, entry.sizes), el('td', {}, entry.digits), status,
+    el('td', {}, el('details', {}, el('summary', {}, `${entry.timing.length} board${entry.timing.length === 1 ? '' : 's'}`), boards)))
+  $('rows').append(row)
+  return [entry.key, { row, tick, status }]
+}))
+
+function showFit () {
+  for (const [key, { row, tick, status }] of rows) {
+    const { status: is, reason } = fit[key]
+    // A ticked row that stops fitting can still be unticked. House GAC is
+    // left out of the request instead, so its tick waits for a base it fits.
+    tick.disabled = is === 'blocked' && (key === GAC || !ticked.has(key))
+    tick.checked = ticked.has(key) && !(key === GAC && is === 'blocked')
+    row.className = `${is} ${tick.checked ? 'on' : ''}`
+    status.replaceChildren(el('span', { className: 'status' }, is), reason && `: ${reason}`)
+  }
+}
+
+function showTemplate ({ doc, box, refusals = [] }) {
+  if (!doc) {
+    $('template').replaceChildren(el('p', {}, 'This board cannot be built:'),
+      el('ul', {}, ...refusals.map(r => el('li', { className: 'refusal' }, el('strong', {}, r.name), `: ${r.reason}`))))
+    return
+  }
+  const p = doc.puzzle
+  const customs = p.constraints.filter(c => c.definition).map(c => c.definition.name)
+  $('template').replaceChildren(
+    el('p', {}, el('strong', {}, p.name)),
+    el('ul', {},
+      el('li', {}, `${p.width} wide, ${p.height} tall, digits ${p.minDigit}-${p.maxDigit}`),
+      el('li', {}, box ? `Boxes ${box[1]} wide, ${box[0]} tall` : 'No boxes: draw your own regions in SudokuMaker'),
+      ...customs.map(name => el('li', {}, name))),
+    el('p', { id: 'rules' }, p.comment))
+}
+
+// SudokuMaker's own link format: the doc as JSON, raw deflate, URL-safe base64.
+async function linkTo (doc) {
+  const stream = new Blob([JSON.stringify(doc)]).stream().pipeThrough(new CompressionStream('deflate-raw'))
+  let binary = ''
+  for (const byte of new Uint8Array(await new Response(stream).arrayBuffer())) binary += String.fromCharCode(byte)
+  return 'https://sudokumaker.app/?puzzle=D' + btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function requested () {
+  const number = id => $(id).valueAsNumber
+  const typed = id => $(id).value !== ''
+  if (!['width', 'height', 'min', 'max'].every(typed)) throw new Error('type a size and a digit range')
+  if (typed('boxw') !== typed('boxh')) throw new Error('type both the box width and its height, or neither')
+  return {
+    base: $('base').elements.base.value,
+    width: number('width'),
+    height: number('height'),
+    min_digit: number('min'),
+    max_digit: number('max'),
+    box: typed('boxw') ? [number('boxh'), number('boxw')] : null,
+    addons: CATALOG.map(entry => entry.key).filter(key => key !== GAC && ticked.has(key)),
+    house_gac: ticked.has(GAC) && fit?.[GAC].status === 'allowed'
+  }
+}
+
+async function refresh () {
+  const mine = ++latest
+  link = null
+  $('open').disabled = true
+  try {
+    const request = requested()
+    const response = await fetch('/build', { method: 'POST', body: JSON.stringify(request) })
+    const answer = await response.json()
+    if (mine !== latest) return
+    if (answer.error) throw new Error(answer.error)
+    if (answer.fit) {
+      fit = answer.fit
+      showFit()
+      $('boxw').placeholder = answer.box ? answer.box[1] : 'none'
+      $('boxh').placeholder = answer.box ? answer.box[0] : 'none'
+      // The base decides whether House GAC fits, and this answer is the first
+      // to say so for a new base.
+      if (request.house_gac !== (ticked.has(GAC) && fit[GAC].status === 'allowed')) return refresh()
+    }
+    showTemplate(answer)
+    if (!answer.doc) return
+    const made = await linkTo(answer.doc)
+    if (mine !== latest) return
+    link = made
+    $('open').disabled = false
+  } catch (e) {
+    if (mine !== latest) return
+    const reason = e instanceof TypeError ? `no answer from the combiner (is its terminal still open?): ${e.message}` : e.message
+    showTemplate({ refusals: [{ name: 'Request', reason }] })
+  }
+}
+
+$('base').addEventListener('submit', e => e.preventDefault())
+$('base').addEventListener('input', e => {
+  if (e.target.id === 'max') maxFollowsSize = false
+  if (maxFollowsSize && (e.target.id === 'width' || e.target.id === 'height')) {
+    $('max').value = Math.max($('width').valueAsNumber || 0, $('height').valueAsNumber || 0, $('min').valueAsNumber || 0)
+  }
+  refresh()
+})
+$('open').addEventListener('click', () => window.open(link, '_blank', 'noopener'))
+refresh()
+</script>
+</body>
+</html>
