@@ -66,7 +66,4 @@ files(name="justfile", sources=["justfile"])
 # The pre-commit config, for the suite that reads only it.
 files(name="precommit-config", sources=[".pre-commit-config.yaml"])
 
-# The workflows, for a suite that reads one.
-files(name="workflows", sources=[".github/workflows/*.yml"])
-
 files(name="tree", sources=["**", "!.git", "!.git/**"])
