@@ -16,7 +16,11 @@ uv run docs/research/2026-12-01-index-lines-zero-given-hunt/hunt_zero_givens.py 
   --seed 11 --king --candidates 30 --progress .scratch/hunt0g.jsonl --best .scratch/hunt0g-best.json
 ```
 
-One core, 549 s for 30 candidates. `progress.jsonl` is that run.
+One core, 549 s for 30 candidates. `progress.jsonl` is that run. The script
+now records each board's grid and lines too, and it counts "component" on the
+tree's backend, which since #1063 ranks branch cells, so a rerun's component
+numbers differ from this run's
+(`../2026-12-02-index-lines-branch-ranking/` holds the 30 boards).
 `best_board.json` is `--best` with an `author` field added, which
 `build_link.py --gen` requires.
 

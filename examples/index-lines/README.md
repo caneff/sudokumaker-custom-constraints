@@ -17,7 +17,7 @@ composition, ISS) is in `docs/research/2026-11-30-index-lines-prior-art.md`.
 ChinStrap's catalog example (`gen.json`'s `source`): a 9x9 classic sudoku
 with 12 givens and 5 lines of 8, 5, 6, 6 and 4 cells.
 
-https://sudokumaker.app/p/nqwDbwpMkj
+https://sudokumaker.app/p/8dnCmJ7KFm
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from.
 
