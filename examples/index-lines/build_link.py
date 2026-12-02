@@ -40,9 +40,6 @@ from sudoku_kit.link_codec import encode_link
 MANIFEST = load_manifest(HERE)
 CONSTRAINT_NAME = MANIFEST.constraint_name
 TIMED_COMPONENT = MANIFEST.timed_component
-# The second component main.js registers: it prunes nothing and only counts in
-# the app's branch-cell ranking.
-RANK_COMPONENT = "IndexLineRankComponent"
 RULE = (
     "On an index line, the digit in the Nth cell along the line (starting "
     "from the diamond) is the position along the line where the digit N "
@@ -106,10 +103,7 @@ def board_doc(
         if catalog
         else (
             minify_file(HERE / "main.js"),
-            [
-                (TIMED_COMPONENT, minify_file(component_path)),
-                (RANK_COMPONENT, minify_file(HERE / f"{RANK_COMPONENT}.js")),
-            ],
+            [(TIMED_COMPONENT, minify_file(component_path))],
         )
     )
     return puzzle_doc(

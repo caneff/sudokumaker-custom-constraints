@@ -21,24 +21,18 @@ const run = (groups, digits = { minDigit: 1, maxDigit: 9 }, puzzle = mockRegistr
   return puzzle.registered.map(c => [c.ctor, ...c.args])
 }
 
-// Each line: one exclusion group over its cells, the index-line component,
-// then one rank component per cell, all named for the line and given its
-// cells in line order.
+// Each line: one exclusion group over its cells, then the index-line
+// component, both named for the line and given its cells in line order.
 assert.deepStrictEqual(run([[30, 31, 32], [9, 0]]), [
   ['DifferentDigitsComponent', 'the index line from 30 to 32', [30, 31, 32]],
   ['IndexLinesComponent', 'the index line from 30 to 32', [30, 31, 32]],
-  ['IndexLineRankComponent', 'the index line from 30 to 32', [30, 31, 32], 30],
-  ['IndexLineRankComponent', 'the index line from 30 to 32', [30, 31, 32], 31],
-  ['IndexLineRankComponent', 'the index line from 30 to 32', [30, 31, 32], 32],
   ['DifferentDigitsComponent', 'the index line from 9 to 0', [9, 0]],
-  ['IndexLinesComponent', 'the index line from 9 to 0', [9, 0]],
-  ['IndexLineRankComponent', 'the index line from 9 to 0', [9, 0], 9],
-  ['IndexLineRankComponent', 'the index line from 9 to 0', [9, 0], 0]
+  ['IndexLinesComponent', 'the index line from 9 to 0', [9, 0]]
 ])
 
 // A line of 9 cells fits 1-9; one of 10 does not, and the build throws,
 // naming the line, before it registers anything.
-assert.strictEqual(run([Array.from({ length: 9 }, (_, i) => i)]).length, 11)
+assert.strictEqual(run([Array.from({ length: 9 }, (_, i) => i)]).length, 2)
 const ten = Array.from({ length: 10 }, (_, i) => i)
 const tooLong = /the index line from 0 to 9 has 10 cells, but the digits 1-10 are not all in the range 1-9/
 {
@@ -48,7 +42,7 @@ const tooLong = /the index line from 0 to 9 has 10 cells, but the digits 1-10 ar
 }
 // The positions start at 1: a range of 0-8 holds lines of up to 8 cells, and
 // one that starts at 2 holds none.
-assert.strictEqual(run([ten.slice(0, 8)], { minDigit: 0, maxDigit: 8 }).length, 10)
+assert.strictEqual(run([ten.slice(0, 8)], { minDigit: 0, maxDigit: 8 }).length, 2)
 assert.throws(() => run([ten.slice(0, 9)], { minDigit: 0, maxDigit: 8 }), /digits 1-9 are not all in the range 0-8/)
 assert.throws(() => run([[0]], { minDigit: 2, maxDigit: 9 }), /digits 1-1 are not all in the range 2-9/)
 

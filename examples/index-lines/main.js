@@ -5,9 +5,7 @@
 // DifferentDigitsComponent: a custom component cannot say which cells see
 // each other, and at L equal to the digit count the built-in becomes a
 // HouseComponent) and gets one IndexLinesComponent, which keeps exactly the
-// candidates some involution of 1..L allows. Each cell of the line also gets
-// one IndexLineRankComponent, which prunes nothing and steers the app's
-// guesses to the line with the most open cells.
+// candidates some involution of 1..L allows.
 const { minDigit, maxDigit } = helpers.digits
 const lines = input.groups.map(g => ({ cells: g.cells, name: helpers.naming.getLineName('index line', g.cells) }))
 for (const { cells, name } of lines) {
@@ -19,5 +17,4 @@ for (const { cells, name } of lines) {
 for (const { cells, name } of lines) {
   puzzle.addConstraintComponent(new DifferentDigitsComponent(name, cells))
   puzzle.addConstraintComponent(new IndexLinesComponent(name, cells))
-  for (const cell of cells) puzzle.addConstraintComponent(new IndexLineRankComponent(name, cells, cell))
 }

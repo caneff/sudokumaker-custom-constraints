@@ -97,21 +97,4 @@ assert.deepStrictEqual(after(run([[0, 1, 2], [0, 1, 2]], [0, 8])), [[1, 2], [1, 
   assert.strictEqual(mod.validate(inst, open), true, 'an open line')
 }
 
-// The rank component removes no candidate. It stays while its cell is open
-// and drops itself once the cell is placed, so a line's cells carry one
-// component fewer per placed cell.
-{
-  installGlobals(1, 9)
-  const rank = load('IndexLineRankComponent.js')
-  const line = [0, 1, 2]
-  const inst = construct(rank, 'index line', line, 1)
-  const changes = placed => {
-    const puzzle = { getValue: c => (placed.includes(c) ? 2 : undefined), removeComponent: () => 'remove itself' }
-    return [...rank.update(inst, puzzle)]
-  }
-  assert.deepStrictEqual(rank.getAffectedCells(line, 1), line, 'it counts on every cell of the line')
-  assert.deepStrictEqual(changes([0, 2]), [], 'its own cell is open')
-  assert.deepStrictEqual(changes([1]), ['remove itself'], 'its own cell is placed')
-}
-
 console.log('PASS')

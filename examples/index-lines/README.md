@@ -17,7 +17,7 @@ composition, ISS) is in `docs/research/2026-11-30-index-lines-prior-art.md`.
 ChinStrap's catalog example (`gen.json`'s `source`): a 9x9 classic sudoku
 with 12 givens and 5 lines of 8, 5, 6, 6 and 4 cells.
 
-https://sudokumaker.app/p/8dnCmJ7KFm
+https://sudokumaker.app/p/nqwDbwpMkj
 
 `PUZZLE_LINK.txt` holds the full link that short link was minted from.
 
@@ -41,8 +41,6 @@ the start, and for each line registers:
 - a built-in `DifferentDigitsComponent` over the line, which makes the line
   a house: a custom component cannot say which cells see each other. At a
   line as long as the digit count the built-in becomes a `HouseComponent`.
-- one `IndexLineRankComponent` per cell of the line, which removes no
-  candidate (below, "Branch ranking");
 - one `IndexLinesComponent`. Its `update` lists every involution of 1..L the
   candidates allow and keeps exactly the candidates those involutions use;
   no involution stops the branch. It walks partial involutions (the lowest
@@ -54,15 +52,6 @@ the start, and for each line registers:
   `c1 = {2,3}`, `c2 = {1,3}`, `c3 = {1,2}`; `index-lines.test.mjs`).
   Lines past `EXACT_MAX_CELLS` (16) get the pair rule alone, which needs a
   digit range of 17 or more.
-
-**Branch ranking.** Where the app has to guess, it takes the cell with the
-fewest candidates and, among equals, the one with the most components on it.
-Each `IndexLineRankComponent` covers its whole line and drops itself once its
-own cell is placed, so a line cell carries one component per open cell of its
-line, as the catalog's `Index` components make it. Without that count the
-component's stronger pruning left the app a larger search than the catalog's on
-18 of 30 zero-given boards
-(`docs/research/2026-12-02-index-lines-branch-ranking/`).
 
 The build throws, naming the line, when a line's digits 1..L are not all in
 the digit range (a line longer than the top digit, or a range that starts
@@ -85,18 +74,12 @@ backends find the board's one solution in the solver bundle.
   the component stops the branch, while the catalog's built-ins, run by the
   solver bundle itself, neither prune it nor fail.
 - `backend.test.mjs`: what `main.js` registers, and the lines it refuses.
-- `branch-count.test.mjs`: on a zero-given board (`zero_given/k8.json`), the
-  app's search counted in Node branches no more on the tree's backend than on
-  the catalog's.
 - `index_model.test.py`: the CP-SAT model against the rule as stated.
 - `build_link.test.py`, `end-to-end.test.mjs`: the board, the link and the
   solver bundle; `build_link.test.py` also builds the hunted timing board on
   both backends.
 
 ## Timing
-
-The next two comparisons, dated 2026-11-30 and 2026-12-01, timed the component
-before it had its rank components (#1063).
 
 **The catalog composition against this component, on the shipped board.**
 `just time` cannot run this comparison: its baseline is the committed link
@@ -144,32 +127,16 @@ search, counted in Node, reaches 5032 branch points on the catalog link and
 the 30 zero-given boards of
 `docs/research/2026-12-01-index-lines-zero-given-hunt/` are fixed as a set in
 `zero_given/` (`k<n>.json` is candidate n), spread over the ratio of the
-component's branch points to the catalog's before the rank components:
-candidate 11 (0.30, its best case), 22 (0.78), 2 (1.13), 8 (3.22) and 24
-(6.36). Each link was built with `build_link.py --gen
-examples/index-lines/zero_given/k<n>.json` (`--catalog` for the baseline),
-`_new` from this component and backend, `_old` from the tree before #1063 (no
-`IndexLineRankComponent`), and timed with `just time-link`, 3 reps,
+component's branch points to the catalog's: candidate 11 (0.30, its best
+case), 22 (0.78), 2 (1.13), 8 (3.22) and 24 (6.36). `build_link.test.py` builds
+each on both backends. Each link was built with `build_link.py --gen
+examples/index-lines/zero_given/k<n>.json` (`--catalog` for the baseline,
+`_old` the shipped component) and timed with `just time-link`, 3 reps,
 non-deterministic solve off. Rows first taken under the busy-load warning were
-rerun on a quiet machine; the rows here all ran without it. `just time-link`
+rerun on a quiet machine; the rows here ran without it. `just time-link`
 prints no verdict.
 
-The catalog against the component with its rank components:
-
-| date | app | board | baseline | candidate | ratio | verdict |
-|-|-|-|-|-|-|-|
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_new.txt (b) cold | 11600ms | 9200ms | 0.79 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_new.txt (b) after-logical | 11500ms | 9200ms | 0.80 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_new.txt (b) cold | 900ms | 1000ms | 1.11 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_new.txt (b) after-logical | 700ms | 600ms | 0.86 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_new.txt (b) cold | 1300ms | 900ms | 0.69 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_new.txt (b) after-logical | 1200ms | 900ms | 0.75 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_new.txt (b) cold | 3600ms | 3000ms | 0.83 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_new.txt (b) after-logical | 3800ms | 3100ms | 0.82 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_new.txt (b) cold | 1300ms | 1500ms | 1.15 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_new.txt (b) after-logical | 1000ms | 400ms | 0.40 | — |
-
-The catalog against the component without them:
+**The catalog against the shipped component.**
 
 | date | app | board | baseline | candidate | ratio | verdict |
 |-|-|-|-|-|-|-|
@@ -184,31 +151,41 @@ The catalog against the component without them:
 | 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_old.txt (b) cold | 1300ms | 5500ms | 4.23 | — |
 | 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_old.txt (b) after-logical | 1200ms | 500ms | 0.42 | — |
 
-The two-row rule over the set, read on the geometric mean of the five ratios
-(the totals are the five medians summed):
+**Read against the two-row rule** (at most 0.9 on one row, at most 1.1 on the
+other). Board by board it passes on 11, 22 and 2, and fails on 8 (2.46 and
+2.27) and 24 (4.23 cold). Over the set, on the geometric mean of the five
+ratios, it reads 1.01 cold and 0.66 after-logical, which passes; the five
+medians summed read 0.99 cold (18500 vs 18600 ms) and 0.73 after-logical
+(13300 vs 18300 ms). So the component passes overall and loses badly on some
+boards. Branch points over the five total 62047 against the catalog's 45066.
 
-| against the catalog | cold | after-logical | cold total | after total | branch points, total | verdict |
-|-|-|-|-|-|-|-|
-| with the rank components | 0.90 | 0.70 | 0.83 | 0.78 | 39125 vs 45066 | pass |
-| without them | 1.01 | 0.66 | 0.99 | 0.73 | 62047 vs 45066 | pass |
-
-Both pass overall. What the rank components change is the spread: no row is now
-worse than 1.15, where candidates 8 and 24 read 2.46 and 4.23 without them.
-The price is candidate 11, whose 0.24 becomes 0.80. The two components were
-not interleaved with each other on these five; dividing their ratios to the
-catalog gives 0.89 cold and 1.06 after-logical for the new one over the old.
-
-**On the other two boards.** The shipped board reads 0 ms on both sides
-(1 branch point on the catalog link, 4 with the rank components). The hunted
-timing board gives up part of the component's lead (4022 branch points against
-2057 without the rank components, 5032 on the catalog) and stays ahead of the
-catalog:
+**A tried fix, not shipped.** Rank components that make the app guess as the
+catalog's `Index` components do
+(`docs/research/2026-12-02-index-lines-branch-ranking/`, `_new` below) were
+timed the same way:
 
 | date | app | board | baseline | candidate | ratio | verdict |
 |-|-|-|-|-|-|-|
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_catalog.txt (a) vs timing_board_new.txt (b) cold | 2100ms | 1600ms | 0.76 | pass |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_catalog.txt (a) vs timing_board_new.txt (b) after-logical | 1400ms | 0ms | 0.00 | pass |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_new.txt (b) cold | 11600ms | 9200ms | 0.79 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_new.txt (b) after-logical | 11500ms | 9200ms | 0.80 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_new.txt (b) cold | 900ms | 1000ms | 1.11 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_new.txt (b) after-logical | 700ms | 600ms | 0.86 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_new.txt (b) cold | 1300ms | 900ms | 0.69 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_new.txt (b) after-logical | 1200ms | 900ms | 0.75 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_new.txt (b) cold | 3600ms | 3000ms | 0.83 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_new.txt (b) after-logical | 3800ms | 3100ms | 0.82 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_new.txt (b) cold | 1300ms | 1500ms | 1.15 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_new.txt (b) after-logical | 1000ms | 400ms | 0.40 | — |
+
+Board by board these pass on 11, 2 and 8 and fail on 22 (1.11 cold) and 24
+(1.15 cold). Geometric means: 0.90 cold (0.899), 0.70 after-logical; summed
+medians 0.83 and 0.78; branch points 39125 against 45066. The fix does not
+ship: against the shipped component on `timing_board.json`, interleaved, it
+reads
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
 | 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_old.txt (a) vs timing_board_new.txt (b) cold | 800ms | 1600ms | 2.00 | — |
 | 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_old.txt (a) vs timing_board_new.txt (b) after-logical | 100ms | 100ms | 1.00 | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | gen_catalog.txt (a) vs gen_new.txt (b) cold | 0ms | 0ms | — | — |
-| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | gen_catalog.txt (a) vs gen_new.txt (b) after-logical | 0ms | 0ms | — | — |
+
+The fix and the shipped component were not interleaved on the five boards.

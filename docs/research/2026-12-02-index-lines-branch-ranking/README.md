@@ -1,5 +1,7 @@
 # Index Lines: why stronger pruning branched on worse cells (#1063)
 
+A fix was built, measured and not shipped (below, Verdict).
+
 IndexLinesComponent alone, on the 30 zero-given boards of
 `../2026-12-01-index-lines-zero-given-hunt/`, reached 1.28x the catalog
 composition's branch points (geometric mean) while pruning more. The cause is
@@ -26,31 +28,46 @@ which confirms the count is the lever.
 ## Variants
 
 Each over the 30 boards, against the catalog composition; Node ms from the same
-run as its catalog column, on a shared box (load 3-14), so read ms loosely.
+run as its catalog column, on a shared box (load 3-14), so read ms loosely. A
+**rank component** removes no candidate and only adds to the count.
 
 | variant | branch points, geo mean | fewer on | branch points, total | Node ms, geo mean | ms per branch point |
 |-|-|-|-|-|-|
 | catalog | 1 | - | 171645 | 1 | 1 |
-| alone: the component, no extra components | 1.28 | 12 of 30 | 232562 | 0.95 | 0.74 |
-| static: L extra per line, no `update`, never dropped | 0.91 | 16 of 30 | 230869 | 0.78 | 0.86 |
-| retire: one per cell, dropped once its cell is placed (**kept**) | 0.85 | 19 of 30 | 160786 | 0.84 | 0.98 |
+| alone: the shipped component | 1.28 | 12 of 30 | 232562 | 0.95 | 0.74 |
+| static: L rank components per line, no `update`, never dropped | 0.91 | 16 of 30 | 230869 | 0.78 | 0.86 |
+| retire: one per cell, dropped once its cell is placed | 0.85 | 19 of 30 | 160786 | 0.84 | 0.98 |
 | remove: as retire, dropped by the line's component through `puzzle.state` | 0.85 | 19 of 30 | 160786 | 0.82 | 0.96 |
 
-- **retire** is kept: fewest branch points in total, on most boards, through
-  the documented `puzzle.removeComponent()`.
-- **static** is cheaper per search state, but its total is 1.34x the catalog's:
-  a long line stays preferred after it is nearly full (boards 6 and 21).
-- **remove** reaches retire's search exactly and is no measurably faster, so the
-  marker's `update` is not the cost; it depends on an undocumented field.
-- The cost per search state is the membership the solver copies at every node,
-  L extra components on each of L cells. Any count that follows the open cells
-  of a line pays it; the catalog pays it too. So the component's per-state lead
-  (0.74) cannot be kept together with this ranking: it falls to about the
-  catalog's (0.98). The gain is the smaller search.
+## Verdict: no variant ships
+
+The ticket asked for at most the catalog's branch points **while keeping the
+component's per-state speed**. None does both.
+
+- **retire** (built, tested and timed in the app,
+  `examples/index-lines/README.md` § Timing) gets the branch points in
+  aggregate, still above the catalog on 11 of the 30 boards (board 21 at 1.9x).
+  It gives up the per-state lead (0.74 to 0.98 of the catalog's), and on
+  `timing_board.json` it times 2.00x the shipped component cold, over the 1.1x
+  bar for a change that adds no deduction (`docs/real-app-timing.md`).
+- **static** keeps more of the per-state speed (0.86) but its total search is
+  1.34x the catalog's: a long line stays preferred after it is nearly full
+  (boards 6 and 21). Board 22 of the set reaches 3.0x the shipped component's
+  branch points. Not timed in the app.
+- **remove** is retire's search exactly and no measurably faster, so the rank
+  component's `update` is not the cost. It also depends on an undocumented
+  field.
+- **Why the speed cannot be kept** (inferred, not profiled): the solver copies
+  the component memberships at every search node, and the count that follows a
+  line's open cells needs L rank components on each of L cells. The catalog
+  pays the same with its `Index` components.
 
 On `examples/index-lines/timing_board.json` (1 given) the branch points are:
-catalog 5032, alone 2057, static 1893, retire 4022. The kept fix gives up part
-of the component's lead on that board and stays under the catalog.
+catalog 5032, alone 2057, static 1893, retire 4022.
+
+To take retire anyway: put `IndexLineRankComponent.js` from this folder beside
+the component, and register one per cell in `main.js` after the line's
+component, as `RETIRE` in `variants.py` writes it.
 
 ## Per board
 
@@ -91,7 +108,7 @@ of the component's lead on that board and stays under the catalog.
 
 ## Files and rerun
 
-`boards.jsonl` is the 2026-12-01 hunt rerun with each board's grid and lines
+`IndexLineRankComponent.js` is the rejected fix's component. `boards.jsonl` is the 2026-12-01 hunt rerun with each board's grid and lines
 recorded (all 30 boards' line lengths and branch points match that folder's
 `progress.jsonl`). `variants.py` counts the variants over it; its header has
 the command. The table was measured with the branch-count tool

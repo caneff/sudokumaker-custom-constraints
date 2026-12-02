@@ -1,6 +1,7 @@
 # Branch points and Node time of Index Lines backends over the hunted
 # zero-given boards: the catalog's composition, the component alone, and three
-# ways of adding components that only count in the app's branch-cell ranking.
+# ways of adding rank components, which only count in the app's branch-cell
+# ranking.
 #
 #   uv run docs/research/2026-12-02-index-lines-branch-ranking/variants.py \
 #       docs/research/2026-12-02-index-lines-branch-ranking/boards.jsonl \
@@ -16,25 +17,31 @@ import time
 ROOT = next(
     d for d in pathlib.Path(__file__).resolve().parents if (d / "justfile").is_file()
 )
+HERE = pathlib.Path(__file__).resolve().parent
 EX = ROOT / "examples" / "index-lines"
 sys.path.insert(0, str(EX))
 
 import build_link
 from sm_document import find_constraint
 
-RANKED = "  for (const cell of cells) puzzle.addConstraintComponent(new IndexLineRankComponent(name, cells, cell))\n"
 PLAIN = "  puzzle.addConstraintComponent(new IndexLinesComponent(name, cells))\n"
-# One component per cell of the line, never dropped, with no update at all.
+# `retire`: one rank component per cell of the line, over the whole line, that
+# drops itself once its cell is placed (IndexLineRankComponent.js beside this).
+RETIRE = (
+    PLAIN
+    + "  for (const cell of cells) puzzle.addConstraintComponent(new IndexLineRankComponent(name, cells, cell))\n"
+)
+# `static`: as many, never dropped, with no update at all.
 STATIC = "function getAffectedCells (cells) { return cells }\n"
 # `remove`: the line's own component drops them, through the undocumented
-# puzzle.state, so the markers need no update.
-MARKS = """  const marks = cells.map(() => new IndexLineRankComponent(name, cells))
-  for (const m of marks) puzzle.addConstraintComponent(m)
-  puzzle.addConstraintComponent(new IndexLinesComponent(name, cells, marks))
+# puzzle.state, so the rank components need no update.
+REMOVE = """  const ranks = cells.map(() => new IndexLineRankComponent(name, cells))
+  for (const r of ranks) puzzle.addConstraintComponent(r)
+  puzzle.addConstraintComponent(new IndexLinesComponent(name, cells, ranks))
 """
 SWEEP = """  for (let i = 0; i < instance.line.length; i++) {
-    const mark = instance.marks[i]
-    if (puzzle.getValue(instance.line[i]) !== undefined && puzzle.state.constraintComponents.has(mark)) puzzle.state.removeConstraintComponent(mark)
+    const rank = instance.ranks[i]
+    if (puzzle.getValue(instance.line[i]) !== undefined && puzzle.state.constraintComponents.has(rank)) puzzle.state.removeConstraintComponent(rank)
   }
 """
 
@@ -48,25 +55,28 @@ def doc(lines, variant):
     if variant == "catalog":
         return build_link.board_doc(lines, {}, "x", catalog=True)
     d = build_link.board_doc(lines, {}, "x")
-    if variant == "retire":
+    if variant == "alone":
         return d
     definition = find_constraint(d, build_link.CONSTRAINT_NAME)["definition"]
     main = (EX / "main.js").read_text()
-    line, rank = definition["components"]
-    if variant == "alone":
-        definition["backend"]["code"] = replace_once(main, RANKED, "")
-        definition["components"] = [line]
+    (line,) = definition["components"]
+    rank = {"type": "code", "name": "IndexLineRankComponent"}
+    definition["components"] = [line, rank]
+    if variant == "retire":
+        rank["code"] = (HERE / "IndexLineRankComponent.js").read_text()
+        definition["backend"]["code"] = replace_once(main, PLAIN, RETIRE)
         return d
     rank["code"] = STATIC
     if variant == "static":
+        definition["backend"]["code"] = replace_once(main, PLAIN, RETIRE)
         return d
     assert variant == "remove", variant
-    definition["backend"]["code"] = replace_once(main, PLAIN + RANKED, MARKS)
+    definition["backend"]["code"] = replace_once(main, PLAIN, REMOVE)
     source = (EX / "IndexLinesComponent.js").read_text()
     source = replace_once(
         source,
         "function setParams (instance, line) {\n",
-        "function setParams (instance, line, marks) {\n  instance.marks = marks\n",
+        "function setParams (instance, line, ranks) {\n  instance.ranks = ranks\n",
     )
     anchor = "  const { line } = instance\n  const n = line.length\n  // Digits"
     line["code"] = replace_once(source, anchor, SWEEP + anchor)

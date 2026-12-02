@@ -16,7 +16,6 @@ import build_link
 from build_link import (
     CATALOG_BACKEND,
     CONSTRAINT_NAME,
-    RANK_COMPONENT,
     TIMED_COMPONENT,
     board_doc,
     build,
@@ -72,10 +71,7 @@ if __name__ == "__main__":
     assert [g["cells"] for g in mine["input"]["groups"]] == [
         [r * N + c for r, c in line] for line in lines
     ]
-    assert [c["name"] for c in mine["definition"]["components"]] == [
-        TIMED_COMPONENT,
-        RANK_COMPONENT,
-    ]
+    assert [c["name"] for c in mine["definition"]["components"]] == [TIMED_COMPONENT]
 
     # --catalog: the same board, the catalog's backend, no component.
     catalog_link, catalog_doc = build(catalog=True)
@@ -136,6 +132,13 @@ if __name__ == "__main__":
         link, doc = build(puzzle_path=TIMING, catalog=catalog)
         check(link, doc)
         assert doc["puzzle"]["author"] == "a CP-SAT hunt (#1054)"
+
+    # So does each board of the zero-given set (README ## Timing), on either.
+    boards = sorted((HERE / "zero_given").glob("k*.json"))
+    assert [b.stem for b in boards] == ["k11", "k2", "k22", "k24", "k8"]
+    for board in boards:
+        for catalog in (False, True):
+            check(*build(puzzle_path=board, catalog=catalog))
 
     # The check catches a line drawn from its far end, and a misplaced diamond.
     bad = board_doc(lines, givens, author)
