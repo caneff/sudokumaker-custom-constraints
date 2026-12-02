@@ -1,8 +1,9 @@
 # The Pages workflow deploys `site/` unchanged (#1064): it runs on a push to
 # main that touches site/** and by hand, uses the official Pages actions, and
 # uploads `site` with no build step. Read without a YAML parser (this file's
-# layout is ours to keep simple), with full-line comments dropped first so a
-# comment cannot supply a passing line.
+# layout is ours to keep simple), with full-line comments dropped first and each
+# match anchored to the start of its line, so a comment cannot supply a passing
+# line.
 #
 #   uv run examples/_shared/pages_workflow.test.py
 
@@ -11,12 +12,11 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+
+from gate_lib import code_of
+
 WORKFLOW = ROOT / ".github/workflows/pages.yml"
-
-
-def code_of(text):
-    """The workflow without its full-line comments."""
-    return "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
 
 
 def block(text, key, indent=0):
@@ -56,19 +56,19 @@ def main():
     assert got == ["contents: read", "id-token: write", "pages: write"], got
 
     conc = block(code, "concurrency")
-    assert conc is not None and re.search(r"group:\s*pages\b", conc), (
+    assert conc is not None and re.search(r"^\s*group:\s*pages\s*$", conc, re.M), (
         "no `pages` concurrency group"
     )
 
     for action in ("configure-pages", "upload-pages-artifact", "deploy-pages"):
-        assert re.search(rf"uses:\s*actions/{action}@v\d+", code), (
+        assert re.search(rf"^\s*(-\s+)?uses:\s*actions/{action}@v\d+", code, re.M), (
             f"no actions/{action}"
         )
     upload = code.split("actions/upload-pages-artifact", 1)[1]
     assert re.search(r"path:\s*site/?\s*$", upload.split("uses:")[0], re.M), (
         "upload path is not site"
     )
-    assert not re.search(r"^\s*run:", code, re.M), (
+    assert not re.search(r"^\s*(-\s+)?run:", code, re.M), (
         "a build step crept in: the page is hand-written"
     )
     assert re.search(r"environment:\s*\n\s*name:\s*github-pages", code), (

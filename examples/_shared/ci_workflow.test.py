@@ -22,17 +22,12 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
-from gate_lib import commands, fixture_git_env
+from gate_lib import code_of, commands, fixture_git_env
 
 WORKFLOW = ROOT / ".github/workflows/ci.yml"
 
 
 ZEROS = "0" * 40
-
-
-def code_of(text):
-    """The workflow without its full-line comments."""
-    return "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
 
 
 def matrix_for(text, event):

@@ -134,6 +134,9 @@ suite("spec_427_closing.test.mjs", needs=[":data", ":js", "./grid_to_link.py:py"
 # Starts include_agreement.py as a subprocess, and reads shared .js by path.
 suite("include.test.mjs", needs=[":data", ":js", "./include_agreement.py:py"])
 
+# Reads only the workflow it checks, and gate_lib for the comment filter.
+suite("pages_workflow.test.py", needs=[":py", "//:workflows"])
+
 # Builds its own temp git trees and runs shellcheck on them; reads nothing else.
 suite("lint_shell.test.py", needs=[":py"], tools=["git", "shellcheck"])
 
@@ -256,7 +259,6 @@ for file in [
     "ci_workflow.test.py",
     "gate.test.py",
     "known_edges.test.py",
-    "pages_workflow.test.py",
     "recipe_discovery.test.py",
     "seam_runner.test.py",
 ]:
