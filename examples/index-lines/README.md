@@ -41,6 +41,8 @@ the start, and for each line registers:
 - a built-in `DifferentDigitsComponent` over the line, which makes the line
   a house: a custom component cannot say which cells see each other. At a
   line as long as the digit count the built-in becomes a `HouseComponent`.
+- one `IndexLineRankComponent` per cell of the line, which removes no
+  candidate (below, "Branch ranking");
 - one `IndexLinesComponent`. Its `update` lists every involution of 1..L the
   candidates allow and keeps exactly the candidates those involutions use;
   no involution stops the branch. It walks partial involutions (the lowest
@@ -52,6 +54,15 @@ the start, and for each line registers:
   `c1 = {2,3}`, `c2 = {1,3}`, `c3 = {1,2}`; `index-lines.test.mjs`).
   Lines past `EXACT_MAX_CELLS` (16) get the pair rule alone, which needs a
   digit range of 17 or more.
+
+**Branch ranking.** Where the app has to guess, it takes the cell with the
+fewest candidates and, among equals, the one with the most components on it.
+Each `IndexLineRankComponent` covers its whole line and drops itself once its
+own cell is placed, so a line cell carries one component per open cell of its
+line, as the catalog's `Index` components make it. Without that count the
+component's stronger pruning left the app a larger search than the catalog's on
+18 of 30 zero-given boards
+(`docs/research/2026-12-02-index-lines-branch-ranking/`).
 
 The build throws, naming the line, when a line's digits 1..L are not all in
 the digit range (a line longer than the top digit, or a range that starts
@@ -74,6 +85,9 @@ backends find the board's one solution in the solver bundle.
   the component stops the branch, while the catalog's built-ins, run by the
   solver bundle itself, neither prune it nor fail.
 - `backend.test.mjs`: what `main.js` registers, and the lines it refuses.
+- `branch-count.test.mjs`: on a zero-given board (`zero_given/k8.json`), the
+  app's search counted in Node branches no more on the tree's backend than on
+  the catalog's.
 - `index_model.test.py`: the CP-SAT model against the rule as stated.
 - `build_link.test.py`, `end-to-end.test.mjs`: the board, the link and the
   solver bundle; `build_link.test.py` also builds the hunted timing board on
