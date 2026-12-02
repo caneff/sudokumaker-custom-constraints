@@ -1,5 +1,5 @@
-// No pair component here: it needs both ends of a line, which only a full
-// frame has -- see main-global.js and main-chosen.js.
+// No pair component here: it needs both ends of a frame line, which a drawn
+// group does not carry -- see main-global.js and main-chosen.js.
 
 //! Each group is one clued line: cell 0 is the outside clue, the rest is the
 //! line read inward from the cell next to the clue.

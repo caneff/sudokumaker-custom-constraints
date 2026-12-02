@@ -1,8 +1,8 @@
 # The line contract
 
 What an outside-clue component may assume about its line, how it learns the
-rest from the app, and how the local, global and chosen variants of one
-example share code. Decided on the map issue #187, ticket #191. Terms are in `GLOSSARY.md`.
+rest from the app, and how the local and global variants of one example, and
+its chosen lane, share code. Decided on the map issue #187, ticket #191. Terms are in `GLOSSARY.md`.
 
 ## Line kinds
 
@@ -102,9 +102,36 @@ Each example ships two puzzle links from one component set:
   registers the line component on each line it returns, plus the global-only
   components.
 
-## The chosen variant
+Two files, no "groups present?" switch in one file (#194): each paste carries
+only its own variant, and a layout check can hold `main.js` off frame building
+and `main-global.js` off `input.groups`.
 
-A third paste target, `main-chosen.js`, for a setter who wants only some ring
+Components, and who registers them:
+
+| Component | Sees | Local | Global |
+|-|-|-|-|
+| line component | one clue, one line | yes | yes |
+| pair component | both clues of one line | — | yes |
+| side component | every clue on one side | — | yes |
+| frame component | every clue and line at once | — | slot only |
+
+The line component is byte-identical in both variants. A global-only
+component that subsumes the line component replaces it in global: skyscraper's
+two-clue DP is a whole-line solver, so its `main-global.js` registers the DP
+per line and no line component (#206). The frame component is
+a named slot: an example fills it only with a deduction that clears the timing
+bar (`docs/real-app-timing.md`).
+
+Skyscraper's local variant ships the one-sided DP: a sweep over `(position,
+tallest so far, visible count)`, sound on every kind, no gate, and exact for a
+line whose cells are tied to nothing but their own candidates. It replaced the
+running cap of #196 once it cleared the timing bar (#206, #241). The two-clue
+DP is a pair shape, registered only where both ends are clues (the global
+variant and the chosen lane), gated on `oneToN`.
+
+## The chosen lane
+
+A third lane, `main-chosen.js`, for a setter who wants only some ring
 cells to be clues (#1066). The constraint takes **one** drawn group: the ring
 cells to activate. Each is a clue that reads its whole row or column inward,
 as in global; a ring cell outside the group is not a clue and nothing here
@@ -133,34 +160,9 @@ in every one; without it the paste fails on its first run:
 `examples/_shared/chosen-backends.test.mjs` holds it: a group of the whole ring
 registers exactly what `main-global.js` does.
 
-## Two files per paste
-
-Two files, no "groups present?" switch in one file (#194): each paste carries
-only its own variant, and a layout check can hold `main.js` off frame building
-and `main-global.js` off `input.groups`.
-
-Components, and who registers them:
-
-| Component | Sees | Local | Global |
-|-|-|-|-|
-| line component | one clue, one line | yes | yes |
-| pair component | both clues of one line | — | yes |
-| side component | every clue on one side | — | yes |
-| frame component | every clue and line at once | — | slot only |
-
-The line component is byte-identical in both variants. A global-only
-component that subsumes the line component replaces it in global: skyscraper's
-two-clue DP is a whole-line solver, so its `main-global.js` registers the DP
-per line and no line component (#206). The frame component is
-a named slot: an example fills it only with a deduction that clears the timing
-bar (`docs/real-app-timing.md`).
-
-Skyscraper's local variant ships the one-sided DP: a sweep over `(position,
-tallest so far, visible count)`, sound on every kind, no gate, and exact for a
-line whose cells are tied to nothing but their own candidates. It replaced the
-running cap of #196 once it cleared the timing bar (#206, #241). The two-clue
-DP is a pair shape, registered only where both ends are clues (global and
-chosen), gated on `oneToN`.
+It is a file of its own for the same reason `main.js` and `main-global.js` are
+two. It reads `input.groups` and builds the frame, so the layout check that
+holds those apart does not read it.
 
 ## Harness
 

@@ -85,10 +85,11 @@ Use these terms exactly. Do not drift to synonyms.
 - **chosen lane** — `main-chosen.js`: one drawn group of ring cells, and only
   those are frame clues. See `docs/line-contract.md`.
 - **line component** — the component for one group: one clue, one line. Both
-  variants of an example use the same one.
+  variants of an example use the same one, and so does its chosen lane.
 - **pair component** — a component that sees both clues of one line. Hit Counts
-  registers one per line in both variants; other examples pair only in the
-  global and chosen variants.
+  registers one per line it holds both clues of, in either variant and the
+  chosen lane; other examples pair only in the global variant and the chosen
+  lane.
 - **side hit matching** — a side component that reads a whole side of the
   frame by position instead of by line: it assigns the side's `n` positions
   to its `n` lines as a bipartite matching, each line's capacity set by its
@@ -102,7 +103,8 @@ Use these terms exactly. Do not drift to synonyms.
   On a house a mirrored pair can never give one hit for each clue: both
   readings would put the same digit in both cells.
 - **side component** — a component that sees every clue on one side of the
-  frame. Global, and chosen when every clue on the side is chosen.
+  frame. The global variant, and the chosen lane when every clue on the side
+  is chosen.
 - **nearest rank** — the first cells of one side's lines, taken together: the
   row or column of the grid that side's clues read first. On a frame it is a
   house of its own, which is what a side rule about the cell next to each clue
