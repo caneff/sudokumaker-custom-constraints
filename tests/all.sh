@@ -130,13 +130,13 @@ suites() {
   # verbatim original/ snippets are excluded by package.json's standard.ignore.
   printf 'lint\talways\t%s\n' \
     "npx standard" \
-    "uvx ruff check examples" "uvx ruff format --check examples" \
+    "uvx ruff check examples tools" "uvx ruff format --check examples tools" \
     "uv lock --check" \
     "python3 examples/_shared/lint_shell.py"
   for f in examples/_shared/*.test.mjs examples/_shared/*.test.py; do
     run_file test "$f"
   done
-  for f in tools/*/*.test.mjs; do
+  for f in tools/*/*.test.mjs tools/*/*.test.py; do
     run_file test "$f"
   done
   run_file test examples/_shared/check_layout.py

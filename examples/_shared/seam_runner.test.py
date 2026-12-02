@@ -145,8 +145,8 @@ def a_failing_suite_stops_the_run():
 
 LINT = [
     "npx standard",
-    "uvx ruff check examples",
-    "uvx ruff format --check examples",
+    "uvx ruff check examples tools",
+    "uvx ruff format --check examples tools",
     "uv lock --check",
     "python3 examples/_shared/lint_shell.py",
 ]

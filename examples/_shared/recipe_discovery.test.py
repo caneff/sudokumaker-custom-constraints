@@ -28,6 +28,7 @@ from gate_lib import commands, gate_tree, just_executable
 
 # Recipes `just check-full` does not reach, each run by hand.
 UNGATED = {
+    "combiner",
     "fmt",
     "time",
     "time-link",

@@ -22,10 +22,10 @@ local_cache = false
 pants_ignore = ["/.claude/", "/.scratch/", "/.venv", "node_modules", "/_binary_shims_*"]
 
 # Every directory a script puts on sys.path: the shared directory and each
-# example. Inference does not read sys.path.insert; these roots are what make
+# example and tool. Inference does not read sys.path.insert; these roots are what make
 # `import lanes` resolve.
 [source]
-root_patterns = ["/examples/*"]
+root_patterns = ["/examples/*", "/tools/*"]
 
 [python]
 interpreter_constraints = [">=3.11"]
