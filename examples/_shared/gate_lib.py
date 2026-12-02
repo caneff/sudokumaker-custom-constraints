@@ -1,6 +1,7 @@
 # Shared helper for tests that need to know what a `just` recipe or the seam
 # runner (`tests/all.sh`) actually runs. Used by gate.test.py (check vs
 # check-full), ci_workflow.test.py (the CI matrix vs check-full),
+# pages_workflow.test.py (code_of only),
 # recipe_discovery.test.py and seam_runner.test.py, so all of them compare
 # against the same ground truth.
 
@@ -13,6 +14,12 @@ import subprocess
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+
+def code_of(text):
+    """A workflow without its full-line comments."""
+    return "\n".join(ln for ln in text.splitlines() if not ln.lstrip().startswith("#"))
+
 
 STUB = '#!/bin/sh\necho "$(basename "$0") $*" >> "$GATE_LOG"\n'
 
