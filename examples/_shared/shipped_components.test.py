@@ -36,6 +36,10 @@ from time_example import find_component_file, shipped_component_code
 # Shipped components no soundness harness loads, each with the reason. A new
 # component fails the fuzz sweep until a harness loads it or it is listed here.
 NOT_FUZZED = {
+    "examples/_shared/RefuseSelectionComponent.js": (
+        "deduces nothing: it only stops the solve on a selection main-chosen.js "
+        "refuses (chosen-backends.test.mjs runs it)"
+    ),
     "examples/_shared/AllDiffGacComponent.js": (
         "no link ships it: house-gac.test.mjs checks HouseGacComponent against it"
     ),
