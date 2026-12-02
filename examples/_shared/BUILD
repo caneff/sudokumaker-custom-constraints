@@ -256,6 +256,7 @@ for file in [
     "ci_workflow.test.py",
     "gate.test.py",
     "known_edges.test.py",
+    "pages_workflow.test.py",
     "recipe_discovery.test.py",
     "seam_runner.test.py",
 ]:
