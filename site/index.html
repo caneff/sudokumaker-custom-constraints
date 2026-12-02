@@ -4,211 +4,173 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChinStrap's SudokuMaker Constraints</title>
-<meta name="description" content="Custom constraints for SudokuMaker, each with a puzzle to play: Greatest Line, Index Lines, Paired Diagonal Clues, Numbered Rooms, Skyscrapers, Fillomino, ISOFILL and more.">
+<meta name="description" content="Custom constraints for SudokuMaker, ready to set puzzles with: Greatest Line, Index Lines, Paired Diagonal Clues, Numbered Rooms, Skyscrapers, Fillomino, ISOFILL and more.">
 <meta name="theme-color" content="#5f519e">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="Fredoka.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="Nunito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <style>
-  /* The page layout of sudokupad-scripts' index.html, with Play in place of Install. */
-  .banner { position: relative; z-index: 2; display: inline-block; max-width: 46rem; margin: .5rem 0 14px calc(var(--title-ring-width) - var(--warn-ring-width)); padding: .7rem 1.4rem .8rem; transform: rotate(-1deg); }
+  /* sudokupad-scripts' index layout, with one compact card per constraint in a grid. */
+  .banner { position: relative; z-index: 2; display: inline-block; max-width: 50rem; margin: .5rem 0 14px calc(var(--title-ring-width) - var(--warn-ring-width)); padding: .7rem 1.4rem .8rem; transform: rotate(-1deg); }
   .banner h1 { margin: 0 0 .25rem; }
-  .banner .lede { margin: 0; font-size: 1.05rem; }
+  .banner .lede { margin: 0 0 .4rem; font-size: 1.05rem; }
   .warning { position: relative; z-index: 1; margin: 0 0 calc(var(--ring-gap) + var(--warn-ring-width) + var(--card-ring-width)); padding-top: .9rem; }
-  .rows { display: flex; flex-direction: column; gap: calc(var(--ring-gap) + 2 * var(--card-ring-width)); }
-  .row { display: grid; grid-template-columns: 22rem 1fr; gap: 2rem; align-items: center; padding: 1.2rem 1.4rem; background: #fff; border: 12px solid var(--card); border-radius: 30px; box-shadow: var(--card-ring); }
-  .row:nth-of-type(6n+1) { --card: var(--blue); }
-  .row:nth-of-type(6n+2) { --card: var(--pink); }
-  .row:nth-of-type(6n+3) { --card: var(--yellow); }
-  .row:nth-of-type(6n+4) { --card: var(--mint); }
-  .row:nth-of-type(6n+5) { --card: var(--lavender); }
-  .row:nth-of-type(6n+6) { --card: var(--peach); }
-  .row.plain { grid-template-columns: 1fr; }
-  .rows > h2.group { margin: .6rem 0 0 .4rem; font-size: 1.6rem; }
-  .slide-frame { aspect-ratio: 1; }
-  .row-text { max-width: 38rem; }
-  .row h2 { font-size: 1.25rem; margin-bottom: .35rem; }
-  .row-text p { margin-bottom: .75rem; }
-  .facts { font-size: .95rem; color: #5d5570; }
-  .actions { display: flex; align-items: center; gap: 1.25rem; flex-wrap: wrap; }
-  .play::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M7 4.5v15l12.5-7.5z'/%3E%3C/svg%3E"); }
-  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .group { margin: 1.4rem 0 .9rem .4rem; font-size: 1.6rem; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: calc(var(--ring-gap) + 2 * var(--card-ring-width)); }
+  .card { display: flex; flex-direction: column; padding: 1rem 1.1rem 1.1rem; background: #fff; border: 10px solid var(--card); border-radius: 26px; box-shadow: var(--card-ring); }
+  .card:nth-child(6n+1) { --card: var(--blue); --chip: var(--blue-fill); }
+  .card:nth-child(6n+2) { --card: var(--pink); --chip: var(--pink-fill); }
+  .card:nth-child(6n+3) { --card: var(--yellow); --chip: var(--yellow-fill); }
+  .card:nth-child(6n+4) { --card: var(--mint); --chip: var(--mint-fill); }
+  .card:nth-child(6n+5) { --card: var(--lavender); --chip: var(--lavender-fill); }
+  .card:nth-child(6n+6) { --card: var(--peach); --chip: var(--peach-fill); }
+  .thumb { display: block; height: 15rem; margin-bottom: .8rem; background: var(--frame-bg); border: 4px solid var(--frame-edge); border-radius: 16px; }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: contain; padding: .5rem; box-sizing: border-box; }
+  .card h2 { font-size: 1.3rem; margin-bottom: .3rem; }
+  .card p { margin-bottom: .6rem; }
+  .credit { font-size: .92rem; color: #5d5570; }
+  .card .actions { margin-top: auto; padding-top: .3rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+  .install { padding: .45rem 1.1rem .45rem .9rem; font-size: 1rem; }
+  .start::before { mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round'%3E%3Crect x='3.5' y='3.5' width='17' height='17' rx='2'/%3E%3Cpath d='M12 8v8M8 12h8'/%3E%3C/svg%3E"); }
+  .boards { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin-bottom: .7rem; font-size: .95rem; }
+  .boards span { font-weight: 700; margin-right: .15rem; }
+  .boards a { padding: .12rem .6rem; border: 2px solid var(--card); border-radius: 999px; background: var(--chip); text-decoration: none; font-weight: 600; }
+  .boards a:hover { background: var(--card); }
+  .boards a.hard { border-style: dashed; }
+  .under { max-width: 50rem; margin-top: 1.4rem; padding: 1rem 1.4rem; background: #fff; border: 8px solid var(--frame-edge); border-radius: 22px; box-shadow: 0 0 0 var(--warn-ring-width) #fff; }
+  .under h2 { font-size: 1.3rem; }
+  .under ul { margin: 0; padding-left: 1.2rem; }
+  .under li { margin-bottom: .4rem; }
   .sticker { display: inline-block; margin: calc(var(--ring-gap) + var(--card-ring-width)) 0 0 .5rem; padding: .5rem 1.1rem; background: #fff; border: 6px solid var(--mint); border-radius: 18px; box-shadow: 0 0 0 var(--warn-ring-width) #fff, 0 4px 10px rgba(0,0,0,.12); transform: rotate(1.5deg); font-weight: 600; }
   footer { margin-top: calc(var(--ring-gap) + var(--card-ring-width)); font-size: .95rem; }
-  @media (max-width: 44rem) { .row { grid-template-columns: 1fr; gap: .9rem; } }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 </style>
 </head>
 <body>
   <header class="banner">
     <h1>ChinStrap's SudokuMaker Constraints</h1>
-    <p class="lede">Custom constraints for <a href="https://sudokumaker.app">SudokuMaker</a>, each with a puzzle to play. Play opens the puzzle in SudokuMaker. Source shows the constraint's code, its tests and its notes.</p>
+    <p class="lede">Custom constraints for setting puzzles in <a href="https://sudokumaker.app">SudokuMaker</a>. <strong>Start a puzzle</strong> opens an empty board with the constraint already in it: add your givens, lines or clues, and SudokuMaker's solver checks the puzzle as you set it. The board buttons open finished puzzles to solve.</p>
   </header>
   <p class="warning">Each constraint is JavaScript that runs inside SudokuMaker's solver, through its custom constraint feature. A SudokuMaker update can change the solver they rely on. They aren't made or supported by SudokuMaker.</p>
-  <div class="rows">
 
   <h2 class="group">Lines</h2>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/greatest-line.png" alt="A 9x9 sudoku with fourteen olive lines and ten given digits" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>Greatest Line</h2>
-      <p>Along each line, exactly one cell is greater than the sum of any two other cells on that line. Which cell this is must be determined. Rule by Dorlir.</p>
-      <p class="facts">9x9 sudoku, 14 lines, 10 givens.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/d8z8CCpNww">Play<span class="visually-hidden"> Greatest Line</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/greatest-line">Source &rarr;</a></p>
-    </div>
+  <div class="cards">
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/d8z8CCpNww"><img src="pictures/greatest-line.png" alt="A 9x9 sudoku with fourteen olive lines and ten given digits" loading="lazy"></a>
+    <h2>Greatest Line</h2>
+    <p>Along each line, exactly one cell is greater than the sum of any two other cells on that line.</p>
+    <p class="credit">Rule by Dorlir.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/d8z8CCpNww">9x9</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/hmFb6hjkzg">Start a puzzle<span class="visually-hidden"> with Greatest Line</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/greatest-line">Source &rarr;</a></p>
   </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/index-lines.png" alt="A 9x9 sudoku with index lines, each starting at a diamond" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>Index Lines</h2>
-      <p>The digit in the Nth cell along an index line, counting from the diamond, is the position along the line where the digit N appears. So 3214 is a valid line: its 1st digit, 3, says its 3rd digit is a 1. Rule by Marty Sears.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/nqwDbwpMkj">Play<span class="visually-hidden"> Index Lines</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/index-lines">Source &rarr;</a></p>
-    </div>
-  </section>
-
-  <h2 class="group">Clues outside the grid</h2>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/paired-diagonals.png" alt="A 9x9 sudoku with six givens and numbered arrows around the outside, pointing along diagonals" width="562" height="561"></div>
-    <div class="row-text">
-      <h2>Paired Diagonal Clues</h2>
-      <p>Each arrow points along a diagonal, and each number is on exactly two arrows. One of the two is a little killer clue (the sum of its diagonal) and the other a look-and-say clue; which is which is for you to work out.</p>
-      <p class="facts">9x9 sudoku, 7 pairs of clues, 6 givens.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/NFhGCqMCCF">Play<span class="visually-hidden"> Paired Diagonal Clues</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/paired-diagonals">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/fillomino-paired-diagonals.png" alt="A 9 by 7 fillomino with eleven givens and numbered arrows around the outside" width="562" height="462"></div>
-    <div class="row-text">
-      <h2>Paired Diagonal Fillomino</h2>
-      <p>The same paired clues on a fillomino, with values up to 29. A look-and-say clue counts each digit, so a 12 in a cell counts as a 1 and a 2.</p>
-      <p class="facts">9x7 fillomino, 4 pairs of clues, 11 givens.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/Ff9pcbggCg">Play<span class="visually-hidden"> Paired Diagonal Fillomino</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/fillomino-paired-diagonals">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/numbered-rooms.png" alt="A 9x9 sudoku with one given 6, blank outside cells and eight gray arrows with circle bulbs around the edge" width="562" height="568"></div>
-    <div class="row-text">
-      <h2>Numbered Rooms</h2>
-      <p>Read a row or column inward from an outside cell. The first cell's digit, k, says where to look: the kth cell holds the outside cell's digit. Outside cells are part of the solve, so blank ones fill in as you go.</p>
-      <p class="facts">9x9 sudoku, every outside clue blank, 8 arrows, 1 given. A hard one.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/wc6cPHpwpc">Play<span class="visually-hidden"> Numbered Rooms</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/numbered-rooms">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/skyscraper.png" alt="A 9x9 sudoku inside a ring of outside cells, some holding clue digits" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>Skyscrapers</h2>
-      <p>Each outside cell counts the buildings you see looking in along its row or column, where a taller building hides every shorter one behind it. Blank outside cells are part of the solve.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/qMBQJ8n8QD">Play<span class="visually-hidden"> Skyscrapers</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/skyscraper">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/outside-sudoku.png" alt="A 9x9 sudoku inside a ring of outside cells, some holding clue digits" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>Outside Sudoku</h2>
-      <p>An outside clue's digit appears in the first three cells of its row or column, read inward. The simplest outside clue here, and the one to read first.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/RmChbRgmWf">Play<span class="visually-hidden"> Outside Sudoku</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/outside-sudoku">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/running-start.png" alt="A 9x9 sudoku inside a ring of outside cells, some holding clue digits" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>Running Start</h2>
-      <p>An outside cell's digit is the length of the first increasing run read inward from it. The row 142356789 gives 2 on the left (1, 4) and 1 on the right (9).</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/TgW9FqGqQQ">Play<span class="visually-hidden"> Running Start</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/running-start">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/hit-counts.png" alt="A 9x9 sudoku inside a ring of outside cells, some holding clue digits" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>Hit Counts</h2>
-      <p>Read a row or column inward from its clue. A cell is a hit when its digit equals its distance from the clue: the first cell hits on a 1, the second on a 2, and so on. The clue counts the hits, and 0 is allowed.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/tLjKLDWHhP">Play<span class="visually-hidden"> Hit Counts</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/hit-counts">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/up-to-n.png" alt="A 9x9 sudoku with clue numbers outside the ends of some rows and columns" width="562" height="562"></div>
-    <div class="row-text">
-      <h2>Up to N</h2>
-      <p>A clue at the end of row or column N gives the sum of the digits before the first N, read inward. N itself is never added, so a line that starts with its N has the clue 0.</p>
-      <p class="facts">9x9 sudoku, 18 clues, no givens.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/HF6cMBnL8P">Play<span class="visually-hidden"> Up to N</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/up-to-n">Source &rarr;</a></p>
-    </div>
-  </section>
-
-  <h2 class="group">Regions</h2>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/fillomino.png" alt="A 12 by 12 fillomino with given numbers" width="562" height="568"></div>
-    <div class="row-text">
-      <h2>Fillomino</h2>
-      <p>Divide the grid into regions of connected cells. Every cell of a region of k cells holds k, and two regions of the same size never touch along an edge.</p>
-      <p class="facts">12x12, values 1 to 29, 41 givens.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/PnhBbQq6Lk">Play<span class="visually-hidden"> Fillomino</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/fillomino">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/isofill.png" alt="A 10 by 10 grid with given digits and no boxes" width="562" height="568"></div>
-    <div class="row-text">
-      <h2>ISOFILL</h2>
-      <p>Divide the grid into 10 regions of 10 connected cells. Every cell in a region holds the same digit, and all of the digits 0 to 9 appear. From Marty Sears' Homogeneous.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/LKwMLb7ncd">Play<span class="visually-hidden"> ISOFILL</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/isofill">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/isofill-skyscraper.png" alt="A 9x9 ISOFILL grid inside a ring of skyscraper clues" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>ISOFILL Skyscrapers</h2>
-      <p>Nine regions of nine connected cells, one digit per region, every digit 1 to 9 used, inside a ring of skyscraper clues. Every given sits in the ring.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/DQrKBbqHkh">Play<span class="visually-hidden"> ISOFILL Skyscrapers</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/isofill-skyscraper">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/squishdoku.png" alt="An empty 7x7 squishdoku grid with its nine overlapping boxes" width="562" height="568"></div>
-    <div class="row-text">
-      <h2>Squishdoku</h2>
-      <p>A 7x7 grid with digits 1 to 9. Nine 3x3 boxes overlap on rows and columns 3 and 5, and each holds 1 to 9 once; rows and columns hold no repeats. The template tells the solver every extra house the rules force.</p>
-      <p class="facts">Empty template, ready to set a puzzle on.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/bnP8HBncdQ">Play<span class="visually-hidden"> Squishdoku</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/squishdoku">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/squishdoku-embedded.png" alt="An empty 9x9 grid with a 7x7 squishdoku in its middle" width="562" height="568"></div>
-    <div class="row-text">
-      <h2>Embedded Squishdoku</h2>
-      <p>A 9x9 Latin square, rows and columns holding 1 to 9, with the 7x7 squishdoku in its middle.</p>
-      <p class="facts">Empty template, ready to set a puzzle on.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/DmqjQCTjLr">Play<span class="visually-hidden"> Embedded Squishdoku</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/squishdoku/embedded">Source &rarr;</a></p>
-    </div>
-  </section>
-
-  <h2 class="group">Other rules</h2>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/dutch-flatmates.png" alt="A 9x9 sudoku with given digits" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>Dutch Flatmates</h2>
-      <p>Every 5 needs a flatmate: a 1 in the cell directly above it, or a 9 in the cell directly below it.</p>
-      <p class="facts">9x9 sudoku, 23 givens.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/hcrRRwfW8H">Play<span class="visually-hidden"> Dutch Flatmates</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/dutch-flatmates">Source &rarr;</a></p>
-    </div>
-  </section>
-
-  <h2 class="group">Solver helpers</h2>
-  <section class="row">
-    <div class="slide-frame"><img src="pictures/house-gac.png" alt="A plain 9x9 sudoku with given digits" width="562" height="570"></div>
-    <div class="row-text">
-      <h2>House GAC</h2>
-      <p>A stronger filter for rows, columns and boxes: it removes every candidate that no arrangement of the house can use. A board built on the shared outside-clue frame can add it on every house. This board is the filter alone on a plain 9x9.</p>
-      <p class="actions"><a class="install play" href="https://sudokumaker.app/p/WczPF9Q7rp">Play<span class="visually-hidden"> House GAC</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/house-gac">Source &rarr;</a></p>
-    </div>
-  </section>
-  <section class="row plain">
-    <div class="row-text">
-      <h2>Count Digits and Required Digits</h2>
-      <p>Stronger versions of two built-in SudokuMaker rules: a cell that counts digits in a group, and a group that must hold given digits. Each prunes what the built-in leaves. No board of its own; the source holds the boards that use them.</p>
-      <p class="actions"><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/count-digits-gac">Source &rarr;</a></p>
-    </div>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/nqwDbwpMkj"><img src="pictures/index-lines.png" alt="A 9x9 sudoku with five index lines, each starting at a diamond" loading="lazy"></a>
+    <h2>Index Lines</h2>
+    <p>The digit in the Nth cell from the diamond is the position along the line where N appears. So 3214 is valid: the 1st digit, 3, says the 3rd digit is a 1.</p>
+    <p class="credit">Rule by Marty Sears.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/nqwDbwpMkj">9x9</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/KqrzwnmDrF">Start a puzzle<span class="visually-hidden"> with Index Lines</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/index-lines">Source &rarr;</a></p>
   </section>
   </div>
+
+  <h2 class="group">Clues outside the grid</h2>
+  <div class="cards">
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/NFhGCqMCCF"><img src="pictures/paired-diagonals.png" alt="A 9x9 sudoku with six givens and numbered arrows around the outside, pointing along diagonals" loading="lazy"></a>
+    <h2>Paired Diagonal Clues</h2>
+    <p>Each number sits on exactly two diagonal arrows. One is a little killer clue (the sum along its diagonal) and the other a look-and-say clue; the solver works out which is which.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/NFhGCqMCCF">9x9</a><a href="https://sudokumaker.app/p/Ff9pcbggCg">fillomino 9x7</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/QmPRw8GpJP">Start a puzzle<span class="visually-hidden"> with Paired Diagonal Clues</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/paired-diagonals">Source &rarr;</a></p>
+  </section>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/7RG8BpM6Kn"><img src="pictures/numbered-rooms.png" alt="A 9x9 sudoku inside a ring of outside cells, some holding clue digits" loading="lazy"></a>
+    <h2>Numbered Rooms</h2>
+    <p>Read a row or column inward from an outside clue. The first cell's digit, k, says where to look: the kth cell holds the clue's digit. Blank clues are part of the solve.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/PHgjMqGgqC">4x4</a><a href="https://sudokumaker.app/p/MdKrnWftWQ">6x6</a><a href="https://sudokumaker.app/p/7RG8BpM6Kn">9x9</a><a href="https://sudokumaker.app/p/pKphRcMmQm">6x6 drawn paths</a><a class="hard" href="https://sudokumaker.app/p/wc6cPHpwpc" title="Every outside clue blank, with arrows">9x9 hard</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/MHrPHLfzrD">Start a puzzle<span class="visually-hidden"> with Numbered Rooms</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/numbered-rooms">Source &rarr;</a></p>
+  </section>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/qMBQJ8n8QD"><img src="pictures/skyscraper.png" alt="A 9x9 sudoku inside a ring of outside cells, some holding clue digits" loading="lazy"></a>
+    <h2>Skyscrapers</h2>
+    <p>Each outside clue counts the buildings you see looking in along its row or column; a taller building hides every shorter one behind it. Blank clues are part of the solve.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/MdtWWrBQDh">4x4</a><a href="https://sudokumaker.app/p/kT8NzhHbNR">6x6</a><a href="https://sudokumaker.app/p/qMBQJ8n8QD">9x9</a><a href="https://sudokumaker.app/p/RDRpn79MJH">10x10</a><a href="https://sudokumaker.app/p/RzQWnKgz88">6x6 drawn paths</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/HgbPq9gnBW">Start a puzzle<span class="visually-hidden"> with Skyscrapers</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/skyscraper">Source &rarr;</a></p>
+  </section>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/PrCTbKJfKH"><img src="pictures/outside-sudoku.png" alt="A 9x9 sudoku inside a ring of outside clues" loading="lazy"></a>
+    <h2>Outside Sudoku</h2>
+    <p>An outside clue's digit appears in the first box's worth of cells of its row or column, read inward: the first 3 on a 9x9.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/gRnQczfggw">4x4</a><a href="https://sudokumaker.app/p/pcRjmR9bdM">6x6</a><a href="https://sudokumaker.app/p/PrCTbKJfKH">9x9</a><a href="https://sudokumaker.app/p/WtPQ9nbHNn">9x9 drawn lines</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/CgHKHz9Nwp">Start a puzzle<span class="visually-hidden"> with Outside Sudoku</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/outside-sudoku">Source &rarr;</a></p>
+  </section>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/TgW9FqGqQQ"><img src="pictures/running-start.png" alt="A 9x9 sudoku inside a ring of outside cells, some holding clue digits" loading="lazy"></a>
+    <h2>Running Start</h2>
+    <p>An outside clue is the length of the first increasing run read inward from it. The row 142356789 gives 2 on the left (1, 4) and 1 on the right (9).</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/fWb8nThPR7">4x4</a><a href="https://sudokumaker.app/p/hFjhMMJQ6H">6x6</a><a href="https://sudokumaker.app/p/TgW9FqGqQQ">9x9</a><a class="hard" href="https://sudokumaker.app/p/QjKgjdkcjm" title="SudokuMaker's solver takes about 20 s">9x9 drawn paths</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/ncN6GR9zFQ">Start a puzzle<span class="visually-hidden"> with Running Start</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/running-start">Source &rarr;</a></p>
+  </section>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/tLjKLDWHhP"><img src="pictures/hit-counts.png" alt="A 9x9 sudoku inside a ring of outside cells, some holding clue digits" loading="lazy"></a>
+    <h2>Hit Counts</h2>
+    <p>Read inward from a clue. A cell is a hit when its digit equals its distance from the clue: the first cell hits on a 1, the second on a 2. The clue counts the hits.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/66P9Ptrzqz">4x4</a><a href="https://sudokumaker.app/p/fGQtBDwDgz">6x6</a><a href="https://sudokumaker.app/p/tLjKLDWHhP">9x9</a><a href="https://sudokumaker.app/p/WTWbWD8W9g">6x6 drawn paths</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/n8BfHK6drH">Start a puzzle<span class="visually-hidden"> with Hit Counts</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/hit-counts">Source &rarr;</a></p>
+  </section>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/HF6cMBnL8P"><img src="pictures/up-to-n.png" alt="A 9x9 sudoku with clue numbers outside the ends of some rows and columns" loading="lazy"></a>
+    <h2>Up to N</h2>
+    <p>A clue at the end of row or column N is the sum of the digits before the first N, read inward. A line that starts with its N has the clue 0.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/DQNKk8CWPn">4x4</a><a href="https://sudokumaker.app/p/f6dGKzQqWz">6x6</a><a href="https://sudokumaker.app/p/HF6cMBnL8P">9x9</a><a class="hard" href="https://sudokumaker.app/p/j7LdFQ6MGb" title="The same solution with 13 clues">9x9, fewer clues</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/rQ9GmjQGpL">Start a puzzle<span class="visually-hidden"> with Up to N</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/up-to-n">Source &rarr;</a></p>
+  </section>
+  </div>
+
+  <h2 class="group">Regions</h2>
+  <div class="cards">
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/PnhBbQq6Lk"><img src="pictures/fillomino.png" alt="A 12 by 12 fillomino with given numbers" loading="lazy"></a>
+    <h2>Fillomino</h2>
+    <p>Divide the grid into regions of connected cells. Every cell of a region of k cells holds k, and two regions of the same size never share an edge. Values go up to 29.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/JBH8djrBDm">7x5</a><a href="https://sudokumaker.app/p/PnhBbQq6Lk">12x12</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/qtW9BMHNDQ">Start a puzzle<span class="visually-hidden"> with Fillomino</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/fillomino">Source &rarr;</a></p>
+  </section>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/LKwMLb7ncd"><img src="pictures/isofill.png" alt="A 10 by 10 grid with given digits and no boxes" loading="lazy"></a>
+    <h2>ISOFILL</h2>
+    <p>Divide the grid into equal regions of connected cells, ten of ten on a 10x10. Every cell in a region holds the same digit, and every digit is used.</p>
+    <p class="credit">From Marty Sears' Homogeneous.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/fbdKQ9tJMh">9x9</a><a href="https://sudokumaker.app/p/LKwMLb7ncd">10x10</a><a href="https://sudokumaker.app/p/DQrKBbqHkh">9x9 with skyscrapers</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/M9hL9WJRNw">Start a puzzle<span class="visually-hidden"> with ISOFILL</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/isofill">Source &rarr;</a></p>
+  </section>
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/fndRnDFMhp"><img src="pictures/squishdoku.png" alt="A 7x7 squishdoku with given digits and dashed lines where its boxes overlap" loading="lazy"></a>
+    <h2>Squishdoku</h2>
+    <p>A 7x7 grid with digits 1 to 9. Nine 3x3 boxes overlap on rows and columns 3 and 5, and each holds 1 to 9 once. The template tells the solver every extra house the rules force.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/fndRnDFMhp">7x7</a><a href="https://sudokumaker.app/p/jMhmfMJwGD">9x9 embedded</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/bnP8HBncdQ">Start a puzzle<span class="visually-hidden"> with Squishdoku</span></a><a href="https://sudokumaker.app/p/DmqjQCTjLr">Start embedded</a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/squishdoku">Source &rarr;</a></p>
+  </section>
+  </div>
+
+  <h2 class="group">Other rules</h2>
+  <div class="cards">
+  <section class="card">
+    <a class="thumb" href="https://sudokumaker.app/p/hcrRRwfW8H"><img src="pictures/dutch-flatmates.png" alt="A 9x9 sudoku with given digits" loading="lazy"></a>
+    <h2>Dutch Flatmates</h2>
+    <p>Every 5 needs a flatmate: a 1 in the cell directly above it, or a 9 in the cell directly below it.</p>
+    <p class="boards"><span>Play</span><a href="https://sudokumaker.app/p/hcrRRwfW8H">9x9</a></p>
+    <p class="actions"><a class="install start" href="https://sudokumaker.app/p/TdHPf7t9DD">Start a puzzle<span class="visually-hidden"> with Dutch Flatmates</span></a><a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/dutch-flatmates">Source &rarr;</a></p>
+  </section>
+  </div>
+
+  <section class="under">
+    <h2>Under the hood</h2>
+    <ul>
+      <li><strong>House GAC</strong>: a stronger filter for rows, columns and boxes that removes every candidate no arrangement of the house can use. The outside-clue boards can carry it. <a href="https://sudokumaker.app/p/WczPF9Q7rp">A plain 9x9 with it</a> &middot; <a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/house-gac">Source &rarr;</a></li>
+      <li><strong>Count Digits and Required Digits</strong>: stronger versions of two built-in SudokuMaker rules, a cell that counts digits in a group and a group that must hold given digits. <a href="https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/count-digits-gac">Source &rarr;</a></li>
+    </ul>
+  </section>
   <p class="sticker">Questions, bugs or suggestions? Message me on Discord: <a href="https://discord.com/users/184770560356646923">@ChinStrap</a></p>
   <footer><a href="https://github.com/caneff/sudokumaker-custom-constraints">Source on GitHub</a> &middot; Look and fonts from <a href="https://github.com/chinstrap45/sudokupad-scripts">ChinStrap's Puzzle Scripts</a></footer>
 </body>
