@@ -95,6 +95,9 @@ backends find the board's one solution in the solver bundle.
 
 ## Timing
 
+The next two comparisons, dated 2026-11-30 and 2026-12-01, timed the component
+before it had its rank components (#1063).
+
 **The catalog composition against this component, on the shipped board.**
 `just time` cannot run this comparison: its baseline is the committed link
 with the same component swapped, and the catalog backend registers no
@@ -136,3 +139,76 @@ non-deterministic solve off, no busy-load warning.
 two-row rule applied to the ratios: both rows are at or under 0.9. The app's
 search, counted in Node, reaches 5032 branch points on the catalog link and
 2057 on the component's, one solution each.
+
+**The zero-given board set (#1063).** One board decides nothing, so five of
+the 30 zero-given boards of
+`docs/research/2026-12-01-index-lines-zero-given-hunt/` are fixed as a set in
+`zero_given/` (`k<n>.json` is candidate n), spread over the ratio of the
+component's branch points to the catalog's before the rank components:
+candidate 11 (0.30, its best case), 22 (0.78), 2 (1.13), 8 (3.22) and 24
+(6.36). Each link was built with `build_link.py --gen
+examples/index-lines/zero_given/k<n>.json` (`--catalog` for the baseline),
+`_new` from this component and backend, `_old` from the tree before #1063 (no
+`IndexLineRankComponent`), and timed with `just time-link`, 3 reps,
+non-deterministic solve off. Rows first taken under the busy-load warning were
+rerun on a quiet machine; the rows here all ran without it. `just time-link`
+prints no verdict.
+
+The catalog against the component with its rank components:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_new.txt (b) cold | 11600ms | 9200ms | 0.79 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_new.txt (b) after-logical | 11500ms | 9200ms | 0.80 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_new.txt (b) cold | 900ms | 1000ms | 1.11 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_new.txt (b) after-logical | 700ms | 600ms | 0.86 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_new.txt (b) cold | 1300ms | 900ms | 0.69 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_new.txt (b) after-logical | 1200ms | 900ms | 0.75 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_new.txt (b) cold | 3600ms | 3000ms | 0.83 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_new.txt (b) after-logical | 3800ms | 3100ms | 0.82 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_new.txt (b) cold | 1300ms | 1500ms | 1.15 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_new.txt (b) after-logical | 1000ms | 400ms | 0.40 | — |
+
+The catalog against the component without them:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_old.txt (b) cold | 11300ms | 2700ms | 0.24 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_old.txt (b) after-logical | 11300ms | 2700ms | 0.24 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_old.txt (b) cold | 1100ms | 600ms | 0.55 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_old.txt (b) after-logical | 900ms | 500ms | 0.56 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_old.txt (b) cold | 1400ms | 1100ms | 0.79 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_old.txt (b) after-logical | 1200ms | 1200ms | 1.00 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_old.txt (b) cold | 3500ms | 8600ms | 2.46 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_old.txt (b) after-logical | 3700ms | 8400ms | 2.27 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_old.txt (b) cold | 1300ms | 5500ms | 4.23 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_old.txt (b) after-logical | 1200ms | 500ms | 0.42 | — |
+
+The two-row rule over the set, read on the geometric mean of the five ratios
+(the totals are the five medians summed):
+
+| against the catalog | cold | after-logical | cold total | after total | branch points, total | verdict |
+|-|-|-|-|-|-|-|
+| with the rank components | 0.90 | 0.70 | 0.83 | 0.78 | 39125 vs 45066 | pass |
+| without them | 1.01 | 0.66 | 0.99 | 0.73 | 62047 vs 45066 | pass |
+
+Both pass overall. What the rank components change is the spread: no row is now
+worse than 1.15, where candidates 8 and 24 read 2.46 and 4.23 without them.
+The price is candidate 11, whose 0.24 becomes 0.80. The two components were
+not interleaved with each other on these five; dividing their ratios to the
+catalog gives 0.89 cold and 1.06 after-logical for the new one over the old.
+
+**On the other two boards.** The shipped board reads 0 ms on both sides
+(1 branch point on the catalog link, 4 with the rank components). The hunted
+timing board gives up part of the component's lead (4022 branch points against
+2057 without the rank components, 5032 on the catalog) and stays ahead of the
+catalog:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_catalog.txt (a) vs timing_board_new.txt (b) cold | 2100ms | 1600ms | 0.76 | pass |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_catalog.txt (a) vs timing_board_new.txt (b) after-logical | 1400ms | 0ms | 0.00 | pass |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_old.txt (a) vs timing_board_new.txt (b) cold | 800ms | 1600ms | 2.00 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_old.txt (a) vs timing_board_new.txt (b) after-logical | 100ms | 100ms | 1.00 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | gen_catalog.txt (a) vs gen_new.txt (b) cold | 0ms | 0ms | — | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | gen_catalog.txt (a) vs gen_new.txt (b) after-logical | 0ms | 0ms | — | — |
