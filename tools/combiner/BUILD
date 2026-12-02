@@ -13,6 +13,7 @@ ADDONS = {
 }
 OUTSIDE = {
     "hit-counts": [
+        "HitCountsComponent.js",
         "HitCountsPairComponent.js",
         "SideSumComponent.js",
         "SideHitMatchingComponent.js",
@@ -22,6 +23,7 @@ OUTSIDE = {
     "running-start": ["RunningStartComponent.js", "RunningStartPairComponent.js"],
     "skyscraper": [
         "main-global-one-sided.js",
+        "main-chosen-one-sided.js",
         "SkyscraperPairComponent.js",
         "SkyscraperOneSidedComponent.js",
     ],
@@ -45,6 +47,8 @@ python_sources(
             "dependencies": [
                 *(f"examples/{name}/build_size.py:py" for name in OUTSIDE),
                 *(f"examples/{name}/main-global.js:js" for name in OUTSIDE),
+                *(f"examples/{name}/main-chosen.js:js" for name in OUTSIDE),
+                "examples/_shared/RefuseSelectionComponent.js:js",
                 *(f"examples/{name}/{js}:js" for name in OUTSIDE for js in OUTSIDE[name]),
             ]
         },

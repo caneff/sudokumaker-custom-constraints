@@ -154,8 +154,10 @@ def _always(_base):
     return None
 
 
-# The constraints whose clues sit in a ring of cells around the grid. Each reads
-# every ring cell as its own clue, so a board carries one at most.
+# The constraints whose clues sit in a ring of cells around the grid. One alone
+# on a board reads every ring cell as its own clue; two or more share the ring,
+# and each reads the cells the setter selects for it (ringed.py). What a base
+# blocks is the same either way.
 OUTSIDE = frozenset(
     {"hit-counts", "numbered-rooms", "outside-sudoku", "running-start", "skyscraper"}
 )
@@ -198,32 +200,34 @@ ON_A_RING = {
     # columns without their ring cells.
     "house-gac": None,
 }
+SHARES_THE_RING = (
+    "shares the clue ring: each outside-clue constraint reads only the ring "
+    "cells you select for it in SudokuMaker"
+)
 NOT_BUILT = "the combiner does not build this one yet"
 FIXED = "comes as fixed templates only"
 
 
-def fits(base, outside=None):
+def fits(base, outside=frozenset()):
     """Every catalog entry's fit for `base`: {key: {status, reason}}. `outside`
-    is the outside-clue entry already on the board, None for a board with no
-    clue ring."""
-
-    def on_this_ring(entry):
-        if outside is None or entry.key == outside.key:
-            return None
-        if entry.key in OUTSIDE:
-            return (
-                f"{outside.name} is on this board and reads every ring cell as its "
-                "own clue, so a second outside-clue constraint cannot join it"
-            )
-        return ON_A_RING[entry.key]
+    holds the keys of the outside-clue constraints on the board, none for a
+    board with no clue ring. An allowed entry's reason is empty, or says what
+    sharing the ring asks of the setter."""
 
     def fit(entry):
+        note = ""
         if entry.templates:
-            reason = FIXED
-        elif entry.key in SUDOKU:
-            reason = SUDOKU[entry.key](base) or on_this_ring(entry)
+            blocked = FIXED
+        elif entry.key not in SUDOKU:
+            blocked = NOT_BUILT
         else:
-            reason = NOT_BUILT
-        return {"status": BLOCKED if reason else ALLOWED, "reason": reason or ""}
+            blocked = SUDOKU[entry.key](base)
+            if entry.key in OUTSIDE:
+                note = SHARES_THE_RING if outside - {entry.key} else ""
+            elif outside:
+                blocked = blocked or ON_A_RING[entry.key]
+        if blocked:
+            return {"status": BLOCKED, "reason": blocked}
+        return {"status": ALLOWED, "reason": note}
 
     return {entry.key: fit(entry) for entry in CATALOG}

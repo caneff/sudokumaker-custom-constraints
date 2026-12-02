@@ -136,7 +136,9 @@ cells to be clues (#1066). The constraint takes **one** drawn group: the ring
 cells to activate. Each is a clue that reads its whole row or column inward,
 as in global; a ring cell outside the group is not a clue and nothing here
 constrains it, so two outside-clue rules can share one ring, each with its own
-group. It ships no puzzle link of its own.
+group. It ships no puzzle link of its own; the combiner (`tools/combiner/`)
+puts each outside-clue rule on it, nothing chosen yet, when a board has two or
+more.
 
 It splices in `examples/_shared/chosen-lines.js`, which filters the global
 frame to the chosen clues and the pairs to those chosen at both ends:
@@ -156,6 +158,11 @@ in every one; without it the paste fails on its first run:
 | running-start | `RunningStartComponent`, `RunningStartPairComponent`, `RefuseSelectionComponent` | per chosen clue; per line chosen at both ends |
 | skyscraper | `SkyscraperPairComponent`, `SkyscraperOneSidedComponent`, `RefuseSelectionComponent` | per line chosen at both ends; per clue whose far end is not chosen |
 | hit-counts | `HitCountsPairComponent`, `HitCountsComponent`, `SideSumComponent`, `SideHitMatchingComponent`, `RefuseSelectionComponent` | per line chosen at both ends; per clue whose far end is not chosen; per side with every clue chosen |
+
+Skyscraper's pair component checks nothing on a line that is not 1 to its own
+length, so a frame with such lines takes `main-chosen-one-sided.js`, which needs
+`SkyscraperOneSidedComponent` and `RefuseSelectionComponent` and registers the
+first per chosen clue.
 
 `examples/_shared/chosen-backends.test.mjs` holds it: a group of the whole ring
 registers exactly what `main-global.js` does.
