@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PROTOTYPE: constraint combiner</title>
+<link rel="stylesheet" href="../style.css">
+<!-- PROTOTYPE, throwaway. Three layouts of the private constraint combiner, switchable via ?variant=A|B|C.
+     The question: what should a functional page look like that shows every constraint at a glance and
+     combines ticked ones into one SudokuMaker template? The data and the Open button are real. -->
+<style>
+  html { background: var(--lavender-fill); }
+  body { max-width: 80rem; padding: 1rem 1.5rem 9rem; }
+  h1 { font-size: 1.7rem; margin-bottom: .2rem; }
+  .sub { margin-bottom: 1rem; color: #5d5570; }
+  .panel { background: #fff; border: 4px solid var(--frame-edge); border-radius: 14px; padding: .8rem 1rem; }
+  .tag { display: inline-block; padding: 0 .5rem; border-radius: 999px; font-size: .8rem; font-weight: 700; white-space: nowrap; }
+  .tag.plain { background: var(--mint-fill); border: 2px solid var(--mint); }
+  .tag.ring { background: var(--blue-fill); border: 2px solid var(--blue); }
+  .tag.region { background: var(--peach-fill); border: 2px solid var(--peach); }
+  button, .btn { font: inherit; cursor: pointer; }
+  .open { border: 0; padding: .45rem 1.1rem; border-radius: 999px; background: var(--accent); color: #fff; font-family: Fredoka, sans-serif; font-weight: 600; }
+  .open:disabled { background: #bdb6d6; cursor: not-allowed; }
+  .muted { color: #8a83a0; }
+  .why { font-size: .8rem; color: #a0587a; }
+  details.timing summary { cursor: pointer; font-size: .85rem; color: var(--accent); }
+  details.timing ul { margin: .2rem 0 0; padding-left: 1rem; font-size: .85rem; }
+  .elements { margin: .3rem 0 0; padding-left: 1.1rem; font-size: .85rem; }
+  .conflict { color: #a0304f; font-weight: 700; font-size: .9rem; }
+
+  /* A: one dense table, sticky action bar */
+  .va table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; }
+  .va th, .va td { padding: .35rem .6rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--frame-edge); font-size: .92rem; }
+  .va thead th { background: var(--accent); color: #fff; font-family: Fredoka, sans-serif; font-weight: 600; }
+  .va tr.group th { background: var(--lavender-fill); color: var(--accent); font-family: Fredoka, sans-serif; }
+  .va tr.off td { opacity: .45; }
+  .va tr.on td { background: var(--yellow-fill); }
+  .va .bar { position: sticky; bottom: 3.6rem; margin-top: .8rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; box-shadow: 0 4px 14px rgb(0 0 0 / .12); }
+
+  /* B: shape first, then a list and a live template panel */
+  .vb .shapes { display: flex; gap: .5rem; margin-bottom: .8rem; }
+  .vb .shapes label { flex: 1; padding: .6rem .9rem; background: #fff; border: 4px solid var(--frame-edge); border-radius: 14px; cursor: pointer; }
+  .vb .shapes label:has(input:checked) { border-color: var(--accent); background: var(--lavender-fill); }
+  .vb .shapes input { margin-right: .4rem; }
+  .vb .cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 1rem; align-items: start; }
+  .vb .item { padding: .5rem .2rem; border-bottom: 1px solid var(--frame-edge); }
+  .vb .item label { font-weight: 700; cursor: pointer; }
+  .vb .item p { margin: .1rem 0 0 1.6rem; font-size: .9rem; }
+  .vb .item .meta { margin-left: 1.6rem; font-size: .8rem; color: #8a83a0; }
+  .vb .item details { margin-left: 1.6rem; }
+  .vb aside { position: sticky; top: 1rem; }
+
+  /* C: catalog list plus a recipe basket that reports conflicts instead of blocking */
+  .vc .cols { display: grid; grid-template-columns: 1fr 22rem; gap: 1rem; align-items: start; }
+  .vc .row { display: grid; grid-template-columns: 1fr auto auto; gap: .6rem; align-items: center; padding: .3rem .2rem; border-bottom: 1px solid var(--frame-edge); }
+  .vc .row summary { cursor: pointer; font-weight: 700; }
+  .vc .row .body { font-size: .9rem; padding: .2rem 0 .3rem 1rem; }
+  .vc .add { border: 2px solid var(--accent); background: #fff; color: var(--accent); border-radius: 999px; padding: 0 .7rem; font-weight: 700; }
+  .vc .add.in { background: var(--accent); color: #fff; }
+  .vc aside { position: sticky; top: 1rem; }
+  .vc .recipe li { margin-bottom: .2rem; }
+  .vc .recipe button { border: 0; background: none; color: #a0304f; font-weight: 700; }
+
+  /* prototype chrome */
+  #state { position: fixed; left: 1rem; bottom: 1rem; max-width: 26rem; max-height: 40vh; overflow: auto; font: .72rem/1.3 ui-monospace, monospace; background: #222; color: #ddd; padding: .4rem .6rem; border-radius: 8px; opacity: .92; z-index: 10; }
+  #state summary { cursor: pointer; color: #fff; }
+  #switcher { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); display: flex; align-items: center; gap: .6rem; padding: .35rem .7rem; background: #111; color: #fff; border-radius: 999px; box-shadow: 0 4px 14px rgb(0 0 0 / .35); z-index: 11; font: 600 .9rem system-ui, sans-serif; }
+  #switcher button { background: #333; color: #fff; border: 0; border-radius: 999px; width: 2rem; height: 2rem; }
+</style>
+</head>
+<body>
+<h1>Constraint combiner <span class="muted" style="font-size:1rem">prototype</span></h1>
+<p class="sub">Tick constraints, then open one template carrying all of them. Plain-grid constraints stack; an outside-ring constraint or a region puzzle stands alone.</p>
+<main id="app"></main>
+<details id="state"><summary>Prototype state</summary><pre id="statebody"></pre></details>
+<div id="switcher"><button id="prev" aria-label="Previous variant">&larr;</button><span id="vlabel"></span><button id="next" aria-label="Next variant">&rarr;</button></div>
+<script>
+const D = /*DATA*/null;
+const ROWS = D.rows, BY = Object.fromEntries(ROWS.map(r => [r.key, r]));
+const SHAPES = { plain: 'Plain 9x9 grid', ring: 'Outside ring (9x9 inside an 11x11 frame)', region: 'Region puzzle' };
+const SHAPE_NOTE = { plain: 'any number stack', ring: 'one per board', region: 'one per board' };
+const VARIANTS = { A: 'One table', B: 'Shape first', C: 'Recipe basket' };
+const state = { sel: new Set(), gac: true, shape: 'plain' };
+
+const defName = c => (c.definition && c.definition.name) || c.name || '';
+const clone = o => JSON.parse(JSON.stringify(o));
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+
+function shapes(sel) { return [...new Set([...sel].map(k => BY[k].shape))]; }
+function conflicts(sel) {
+  const out = [], sh = shapes(sel);
+  if (sh.length > 1) out.push('Mixes board shapes: ' + sh.map(s => SHAPES[s]).join(' + ') + '.');
+  for (const s of ['ring', 'region']) {
+    const ks = [...sel].filter(k => BY[k].shape === s);
+    if (ks.length > 1) out.push(ks.map(k => BY[k].name).join(' and ') + (s === 'ring' ? ': each reads every ring cell as its own clue.' : ': different region puzzles.'));
+  }
+  return out;
+}
+// Why a row cannot join the current selection (blocking variants A and B).
+function blocked(key, sel) {
+  if (sel.has(key) || sel.size === 0) return '';
+  const r = BY[key], sh = shapes(sel)[0];
+  if (r.shape !== sh) return { plain: 'Needs a plain 9x9 board', ring: 'Needs an outside-ring board', region: 'Is its own region puzzle' }[r.shape];
+  if (r.shape !== 'plain') return 'One ' + (r.shape === 'ring' ? 'outside-ring rule' : 'region puzzle') + ' per board';
+  return '';
+}
+const gacApplies = sel => sel.size > 0 && shapes(sel).length === 1 && shapes(sel)[0] !== 'region';
+
+function build(sel) {
+  if (!sel.size || conflicts(sel).length) return null;
+  const keys = [...sel], sh = BY[keys[0]].shape;
+  if (sh === 'region') {
+    const r = BY[keys[0]];
+    if (!r.doc) return { shortLink: r.template[0], elements: ['(fixed template, opened by its short link)'] };
+    return { doc: clone(r.doc) };
+  }
+  if (sh === 'ring') {
+    const doc = clone(BY[keys[0]].doc);
+    const cs = doc.puzzle.constraints.filter(c => defName(c) !== 'House GAC');
+    if (state.gac) {
+      const gac = BY['running-start'].doc.puzzle.constraints.find(c => defName(c) === 'House GAC');
+      const at = cs.findIndex(c => defName(c) === 'Frame Corners') + 1;
+      cs.splice(at, 0, clone(gac));
+    }
+    doc.puzzle.constraints = cs;
+    return { doc };
+  }
+  const base = BY['greatest-line'].doc;
+  const doc = { formatVersion: base.formatVersion, puzzle: { ...clone(base.puzzle), constraints: base.puzzle.constraints.filter(c => c.type === 0 || c.type === 1).map(clone) } };
+  doc.puzzle.name = keys.map(k => BY[k].name).join(' + ');
+  doc.puzzle.comment = 'Normal sudoku rules apply. ' + keys.map(k => BY[k].name + ': ' + BY[k].rule).join(' ');
+  for (const k of keys) for (const c of BY[k].doc.puzzle.constraints)
+    if (c.type !== 0 && c.type !== 1 && defName(c) !== 'Grid Rows and Columns') doc.puzzle.constraints.push(clone(c));
+  if (state.gac) doc.puzzle.constraints.push(clone(D.gacPlain));
+  return { doc };
+}
+const elementsOf = b => !b ? [] : b.elements || b.doc.puzzle.constraints.filter(c => c.type !== 0).map(c => c.type + (defName(c) ? ' ' + defName(c) : ''));
+
+async function linkFor(b) {
+  if (b.shortLink) return b.shortLink;
+  const stream = new Blob([JSON.stringify(b.doc)]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let bin = ''; for (const x of bytes) bin += String.fromCharCode(x);
+  return 'https://sudokumaker.app/?puzzle=D' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function openTemplate() {
+  const b = build(state.sel); if (!b) return;
+  window.open(await linkFor(b), '_blank', 'noopener');
+}
+
+// Shared bits every variant uses.
+const timingCell = r => r.timing.length ? `<details class="timing"><summary>${r.timing.length} timing board${r.timing.length > 1 ? 's' : ''}</summary><ul>${r.timing.map(t => `<li><a href="${t.href}" target="_blank">${esc(t.label)}</a>${t.note ? ' <span class="muted">' + esc(t.note) + '</span>' : ''}</li>`).join('')}</ul></details>` : '<span class="muted">none</span>';
+const gacToggle = () => gacApplies(state.sel)
+  ? `<label><input type="checkbox" data-gac ${state.gac ? 'checked' : ''}> House GAC <span class="muted">(stronger row/column/box filter)</span></label>`
+  : `<span class="muted">House GAC: not for region puzzles</span>`;
+const summary = () => {
+  const c = conflicts(state.sel), b = build(state.sel);
+  return { c, b, names: [...state.sel].map(k => BY[k].name) };
+};
+
+function viewA() {
+  const { b, names } = summary();
+  let h = '<div class="va"><table><thead><tr><th></th><th>Constraint</th><th>Rule</th><th>Board</th><th>Sizes</th><th>Digits</th><th>Timing boards</th><th>Source</th></tr></thead>';
+  for (const s of Object.keys(SHAPES)) {
+    h += `<tbody><tr class="group"><th colspan="8">${SHAPES[s]} <span class="muted">· ${SHAPE_NOTE[s]}</span></th></tr>`;
+    for (const r of ROWS.filter(r => r.shape === s)) {
+      const why = blocked(r.key, state.sel), on = state.sel.has(r.key);
+      h += `<tr class="${on ? 'on' : why ? 'off' : ''}"><td><input type="checkbox" data-pick="${r.key}" ${on ? 'checked' : ''} ${why ? 'disabled' : ''} title="${esc(why)}"></td>
+        <td><strong>${esc(r.name)}</strong>${why ? `<div class="why">${esc(why)}</div>` : ''}</td><td>${esc(r.rule)}</td>
+        <td><span class="tag ${s}">${s}</span></td><td>${r.sizes}</td><td>${r.digits}</td><td>${timingCell(r)}</td><td><a href="${r.source}" target="_blank">src</a></td></tr>`;
+    }
+    h += '</tbody>';
+  }
+  h += `</table><div class="panel bar"><strong>${names.length ? esc(names.join(' + ')) : 'Nothing ticked'}</strong>${gacToggle()}
+    <button class="open" data-open ${b ? '' : 'disabled'}>Open template in SudokuMaker</button>
+    ${state.sel.size ? '<button class="btn" data-clear>Clear</button>' : ''}</div></div>`;
+  return h;
+}
+
+function viewB() {
+  const { b } = summary();
+  const s = state.shape, list = ROWS.filter(r => r.shape === s), multi = s === 'plain';
+  let h = '<div class="vb"><div class="shapes">';
+  for (const k of Object.keys(SHAPES)) h += `<label><input type="radio" name="shape" data-shape="${k}" ${k === s ? 'checked' : ''}><strong>${SHAPES[k]}</strong><br><span class="muted">${ROWS.filter(r => r.shape === k).length} constraints · ${SHAPE_NOTE[k]}</span></label>`;
+  h += '</div><div class="cols"><section class="panel">';
+  for (const r of list) {
+    const on = state.sel.has(r.key);
+    h += `<div class="item"><label><input type="${multi ? 'checkbox' : 'radio'}" name="pickB" data-pick="${r.key}" ${on ? 'checked' : ''}> ${esc(r.name)}</label>
+      <p>${esc(r.rule)}</p><div class="meta">${r.sizes} · digits ${r.digits} · <a href="${r.source}" target="_blank">source</a></div>${timingCell(r).startsWith('<details') ? timingCell(r) : ''}</div>`;
+  }
+  h += `</section><aside class="panel"><h2>Your template</h2>`;
+  if (!state.sel.size) h += '<p class="muted">Pick one or more constraints on the left.</p>';
+  else {
+    h += `<p><strong>${esc([...state.sel].map(k => BY[k].name).join(' + '))}</strong></p><p>${gacToggle()}</p>
+      <div class="muted" style="font-size:.85rem">Elements in the template:</div><ul class="elements">${elementsOf(b).map(e => `<li>${esc(e)}</li>`).join('')}</ul>`;
+  }
+  h += `<p style="margin-top:.8rem"><button class="open" data-open ${b ? '' : 'disabled'}>Open in SudokuMaker</button></p></aside></div></div>`;
+  return h;
+}
+
+function viewC() {
+  const { c, b } = summary();
+  let h = '<div class="vc"><div class="cols"><section class="panel">';
+  for (const r of ROWS) {
+    const on = state.sel.has(r.key);
+    h += `<div class="row"><details><summary>${esc(r.name)}</summary><div class="body">${esc(r.rule)}<br><span class="muted">${r.sizes} · digits ${r.digits} · <a href="${r.source}" target="_blank">source</a></span>${timingCell(r)}</div></details>
+      <span class="tag ${r.shape}">${r.shape}</span><button class="add ${on ? 'in' : ''}" data-toggle="${r.key}">${on ? 'added' : '+ add'}</button></div>`;
+  }
+  h += '</section><aside class="panel"><h2>Recipe</h2>';
+  if (!state.sel.size) h += '<p class="muted">Add constraints from the list.</p>';
+  h += '<ul class="recipe">' + [...state.sel].map(k => `<li>${esc(BY[k].name)} <span class="tag ${BY[k].shape}">${BY[k].shape}</span> <button data-toggle="${k}" aria-label="Remove">&times;</button></li>`).join('') + '</ul>';
+  for (const x of c) h += `<p class="conflict">${esc(x)}</p>`;
+  if (state.sel.size) h += `<p>${gacToggle()}</p>`;
+  h += `<button class="open" data-open ${b ? '' : 'disabled'}>Open in SudokuMaker</button></aside></div></div>`;
+  return h;
+}
+
+const VIEWS = { A: viewA, B: viewB, C: viewC };
+let variant = new URLSearchParams(location.search).get('variant') || 'A';
+if (!VIEWS[variant]) variant = 'A';
+
+function render() {
+  document.getElementById('app').innerHTML = VIEWS[variant]();
+  document.getElementById('vlabel').textContent = `${variant} (${VARIANTS[variant]})`;
+  const b = build(state.sel);
+  document.getElementById('statebody').textContent = JSON.stringify({
+    variant, selected: [...state.sel], shape: shapes(state.sel), houseGac: gacApplies(state.sel) ? state.gac : 'n/a',
+    conflicts: conflicts(state.sel), templateElements: elementsOf(b),
+  }, null, 1);
+}
+function setVariant(v) {
+  variant = v; const u = new URL(location); u.searchParams.set('variant', v); history.replaceState(null, '', u); render();
+}
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.pick) {
+    const k = t.dataset.pick;
+    if (t.type === 'radio') state.sel = new Set([k]);
+    else t.checked ? state.sel.add(k) : state.sel.delete(k);
+  } else if ('gac' in t.dataset) state.gac = t.checked;
+  else if (t.dataset.shape) { state.shape = t.dataset.shape; state.sel = new Set(); }
+  render();
+});
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.toggle) { const k = t.dataset.toggle; state.sel.has(k) ? state.sel.delete(k) : state.sel.add(k); render(); }
+  else if ('open' in t.dataset) openTemplate();
+  else if ('clear' in t.dataset) { state.sel.clear(); render(); }
+});
+const order = Object.keys(VIEWS);
+const step = d => setVariant(order[(order.indexOf(variant) + d + order.length) % order.length]);
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1);
+});
+window.__proto = { state, build, linkFor, conflicts };
+render();
+</script>
+</body>
+</html>
