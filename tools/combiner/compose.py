@@ -3,6 +3,9 @@
 # shared builders' (examples/_shared/), and each constraint's code is read from
 # its example's directory, so a built board carries what the tree holds now.
 #
+# An outside-clue constraint puts a ring of clue cells around the base
+# (ringed.py); the base's width and height are the grid's, without the ring.
+#
 # The document is a "custom" one at every size: the live editor opens a
 # "sudoku" document as 9x9 whatever its width says
 # (docs/research/368-up-to-n-setup-throw.md), so the rows and columns ship as
@@ -15,11 +18,12 @@ EXAMPLES = pathlib.Path(__file__).resolve().parents[2] / "examples"
 sys.path.insert(0, str(EXAMPLES / "_shared"))
 
 from catalog import CATALOG
-from document import NO_RING_RULES_PREFIX
-from fit import BLOCKED, BaseError, fits, sudoku_base
+from document import NO_RING_RULES_PREFIX, RULES_PREFIX
+from fit import BLOCKED, OUTSIDE, BaseError, fits, sudoku_base
 from manifest import load_manifest
 from minify import minify_file
 from no_ring import grid_backend_constraint
+from ringed import ringed_puzzle
 from sm_document import code_constraint, puzzle_doc
 
 BY_KEY = {entry.key: entry for entry in CATALOG}
@@ -61,10 +65,11 @@ def _check_shape(request):
 
 def answer(request):
     """The answer to a build request, a dict of JSON values: `fit` (every
-    constraint's fit for the base) and `box` (the [height, width] in use, null
-    for none), then `doc`, or `refusals`, one {name, reason} each. A base that
-    cannot work is refused by itself, with no fit to show. Raises BadRequest
-    when `request` is not a build request."""
+    constraint's fit for the base, and for the ring of the first outside-clue
+    constraint asked for) and `box` (the [height, width] in use, null for none),
+    then `doc`, or `refusals`, one {name, reason} each. A base that cannot work
+    is refused by itself, with no fit to show. Raises BadRequest when `request`
+    is not a build request."""
     _check_shape(request)
     if request["base"] != "sudoku":
         reason = f"only a sudoku base is built so far, not {request['base']!r}"
@@ -73,7 +78,8 @@ def answer(request):
         base = sudoku_base(*(request[key] for key in INTS), request["box"])
     except BaseError as e:
         return {"refusals": [{"name": "Base", "reason": str(e)}]}
-    fit = fits(base)
+    outside = next((key for key in request["addons"] if key in OUTSIDE), None)
+    fit = fits(base, BY_KEY.get(outside))
     keys = [*request["addons"], *([HOUSE_GAC] if request["house_gac"] else [])]
     refusals = [
         {"name": BY_KEY[key].name, "reason": fit[key]["reason"]}
@@ -87,26 +93,38 @@ def answer(request):
 def build(base, keys):
     """The empty template of `base` carrying the constraints `keys`."""
     rules = [entry for entry in map(BY_KEY.get, keys) if entry.key != HOUSE_GAC]
+    outside = next((key for key in keys if key in OUTSIDE), None)
+    if outside:
+        puzzle = ringed_puzzle(base, outside, HOUSE_GAC in keys)
+        # House GAC's version for a ringed board came with the ring.
+        rest = [key for key in keys if key not in (outside, HOUSE_GAC)]
+        puzzle["constraints"] += map(_constraint, rest)
+        prefix = RULES_PREFIX
+    else:
+        puzzle = _plain_puzzle(base, keys)
+        prefix = NO_RING_RULES_PREFIX
+    puzzle["name"] = " + ".join(entry.name for entry in rules) or "Sudoku"
+    puzzle["comment"] = "\n".join([prefix, *(f"{e.name}: {e.rule}" for e in rules)])
+    return puzzle_doc(puzzle, sudokupad_export=True)
+
+
+def _plain_puzzle(base, keys):
+    """The puzzle of `base` with no ring, its name and rules text left out."""
     constraints = [{"type": 0}, grid_backend_constraint(), *map(_constraint, keys)]
     if base.box:
         constraints.insert(0, {"type": 1, "regions": _regions(base)})
-    return puzzle_doc(
-        {
-            "name": " + ".join(entry.name for entry in rules) or "Sudoku",
-            "author": "",
-            "comment": "\n".join(
-                [NO_RING_RULES_PREFIX, *(f"{e.name}: {e.rule}" for e in rules)]
-            ),
-            "type": "custom",
-            "width": base.width,
-            "height": base.height,
-            "minDigit": base.min_digit,
-            "maxDigit": base.max_digit,
-            "cells": [{} for _ in range(base.width * base.height)],
-            "constraints": constraints,
-        },
-        sudokupad_export=True,
-    )
+    return {
+        "name": "",
+        "author": "",
+        "comment": "",
+        "type": "custom",
+        "width": base.width,
+        "height": base.height,
+        "minDigit": base.min_digit,
+        "maxDigit": base.max_digit,
+        "cells": [{} for _ in range(base.width * base.height)],
+        "constraints": constraints,
+    }
 
 
 def _regions(base):
