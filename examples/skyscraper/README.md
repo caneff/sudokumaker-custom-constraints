@@ -43,6 +43,11 @@ The example ships two links from the same files (`../../docs/line-contract.md`):
   procedure for a whole line, so it subsumes the one-sided DP and global does
   not run one beside it.
 
+The two-clue DP checks nothing on a line that is not 1 to its own length, so a
+frame that is not square, or that has more digits than a line has cells, takes
+`main-global-one-sided.js` instead: the same frame lines, one one-sided DP per
+clue. No link here ships it; the combiner (`tools/combiner/`) does.
+
 Each link ships what its own backend registers, and nothing else: a global
 link carries the two-clue DP, a local link the one-sided DP. `build_size.py` names the two sets as `COMPONENTS` and
 `LOCAL_COMPONENTS`, and each lane's `check` (`lanes.Lane.check`) asserts both that the link matches

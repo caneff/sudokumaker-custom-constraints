@@ -135,12 +135,16 @@ function showTemplate ({ doc, box, refusals = [] }) {
   }
   const p = doc.puzzle
   const customs = p.constraints.filter(c => c.definition).map(c => c.definition.name)
+  // The doc's size counts the ring of clue cells; the base's does not.
+  const ring = customs.includes('Frame Corners') ? 1 : 0
+  const cages = p.constraints.filter(c => c.cages).map(c => c.name)
   $('template').replaceChildren(
     el('p', {}, el('strong', {}, p.name)),
     el('ul', {},
-      el('li', {}, `${p.width} wide, ${p.height} tall, digits ${p.minDigit}-${p.maxDigit}`),
+      el('li', {}, `${p.width - 2 * ring} wide, ${p.height - 2 * ring} tall, digits ${p.minDigit}-${p.maxDigit}`),
+      ...(ring ? [el('li', {}, 'One ring of clue cells around the grid')] : []),
       el('li', {}, box ? `Boxes ${box[1]} wide, ${box[0]} tall` : 'No boxes: draw your own regions in SudokuMaker'),
-      ...customs.map(name => el('li', {}, name))),
+      ...[...customs, ...cages].map(name => el('li', {}, name))),
     el('p', { id: 'rules' }, p.comment))
 }
 

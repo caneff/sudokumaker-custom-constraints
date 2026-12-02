@@ -1,6 +1,7 @@
-# The constraint combiner. compose.py reads each constraint's main code,
-# component and manifest by path, which no import shows; a new constraint in
-# fit.SUDOKU adds its three files here.
+# The constraint combiner. compose.py reads each plain-grid constraint's main
+# code, component and manifest by path, and ringed.py each outside-clue one's
+# build_size.py, main code and components, which no import shows; a new
+# constraint in fit.SUDOKU adds its files here.
 ADDONS = {
     "greatest-line": "GreatestLineComponent.js",
     "index-lines": "IndexLinesComponent.js",
@@ -9,6 +10,21 @@ ADDONS = {
     # Their components are shared ones.
     "paired-diagonals": None,
     "house-gac": None,
+}
+OUTSIDE = {
+    "hit-counts": [
+        "HitCountsPairComponent.js",
+        "SideSumComponent.js",
+        "SideHitMatchingComponent.js",
+    ],
+    "numbered-rooms": ["NumberedRoomsComponent.js"],
+    "outside-sudoku": ["OutsideSudokuComponent.js"],
+    "running-start": ["RunningStartComponent.js", "RunningStartPairComponent.js"],
+    "skyscraper": [
+        "main-global-one-sided.js",
+        "SkyscraperPairComponent.js",
+        "SkyscraperOneSidedComponent.js",
+    ],
 }
 python_sources(
     name="py",
@@ -23,6 +39,13 @@ python_sources(
                 "examples/_shared/HouseGacComponent.js:js",
                 # `// #include ../_shared/paired-diagonal-main.js`.
                 "examples/_shared/paired-diagonal-main.js:js",
+            ]
+        },
+        "ringed.py": {
+            "dependencies": [
+                *(f"examples/{name}/build_size.py:py" for name in OUTSIDE),
+                *(f"examples/{name}/main-global.js:js" for name in OUTSIDE),
+                *(f"examples/{name}/{js}:js" for name in OUTSIDE for js in OUTSIDE[name]),
             ]
         },
         "server.py": {"dependencies": [":page"]},

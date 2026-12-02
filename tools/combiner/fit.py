@@ -28,6 +28,11 @@ class Base:
     max_digit: int
     box: tuple[int, int] | None
 
+    @property
+    def lines_are_one_to_n(self):
+        """Does every row and column hold exactly the digits 1 to its length?"""
+        return self.min_digit == 1 and self.width == self.height == self.max_digit
+
 
 def sudoku_base(width, height, min_digit, max_digit, box=None):
     """The sudoku base of that size. `box` overrides the (height, width) the
@@ -104,9 +109,56 @@ def _house_gac(base):
     return None
 
 
+def _numbered_rooms(base):
+    """Every cell of an edge row starts a column, and its digit is a position
+    in that column. The row's digits all differ, so they are as many positions
+    as the board is wide, all within its height; the same holds the other way
+    round. Only a square board with the digits 1 to its side leaves room."""
+    if reason := _square_only(base):
+        return reason
+    if base.min_digit > 1 or base.max_digit < base.width:
+        return (
+            f"the first cell of each line is a position from 1 to {base.width}, so "
+            f"the board needs the digits 1-{base.width}, and it has "
+            f"{base.min_digit}-{base.max_digit}"
+        )
+    return None
+
+
+def _outside_sudoku(base):
+    if base.box is None:
+        return (
+            "its clue is read off the first box of a line, and this base has no boxes"
+        )
+    return None
+
+
+def _counts_from_1(base):
+    if base.min_digit > 1:
+        return (
+            f"a clue counts up from 1, and the board's digits start at {base.min_digit}"
+        )
+    return None
+
+
+def _hit_counts(base):
+    if base.min_digit > 1:
+        return (
+            "a clue counts up from 0, which only a board of digits from 0 or 1 can "
+            f"hold, and this one's digits start at {base.min_digit}"
+        )
+    return None
+
+
 def _always(_base):
     return None
 
+
+# The constraints whose clues sit in a ring of cells around the grid. Each reads
+# every ring cell as its own clue, so a board carries one at most.
+OUTSIDE = frozenset(
+    {"hit-counts", "numbered-rooms", "outside-sudoku", "running-start", "skyscraper"}
+)
 
 # What a sudoku base blocks: each constraint's check answers the reason it does
 # not fit, or None. One with no check is not built on this base.
@@ -117,19 +169,59 @@ SUDOKU = {
     "up-to-n": _always,
     "dutch-flatmates": _square_only,
     "house-gac": _house_gac,
+    "numbered-rooms": _numbered_rooms,
+    "skyscraper": _counts_from_1,
+    "outside-sudoku": _outside_sudoku,
+    "running-start": _counts_from_1,
+    "hit-counts": _hit_counts,
+}
+# May a constraint that fits the base also share a board with a clue ring? The
+# reason it may not, or None. It follows from where the constraint takes its
+# cells: one that reads whole lines of the board, or every cell, takes the ring
+# cells for cells of the grid, and rules out true solutions.
+ON_A_RING = {
+    # The cells of the drawn lines. The houses it reasons with are the ones the
+    # solver reports, and no house holds a ring cell.
+    "greatest-line": None,
+    # The cells of the drawn lines.
+    "index-lines": None,
+    # The cells of the drawn diagonals.
+    "paired-diagonals": None,
+    # Whole rows and columns from the board's edge, and N is the line's number
+    # counted from that edge.
+    "up-to-n": "reads its lines from the board's edge, and that is the clue ring here",
+    # Every cell of the board.
+    "dutch-flatmates": (
+        "checks every cell of the board, and a 5 in the clue ring needs no flatmate"
+    ),
+    # Its version for a ringed board (_shared/house-gac.js) reads the rows and
+    # columns without their ring cells.
+    "house-gac": None,
 }
 NOT_BUILT = "the combiner does not build this one yet"
 FIXED = "comes as fixed templates only"
 
 
-def fits(base):
-    """Every catalog entry's fit for `base`: {key: {status, reason}}."""
+def fits(base, outside=None):
+    """Every catalog entry's fit for `base`: {key: {status, reason}}. `outside`
+    is the outside-clue entry already on the board, None for a board with no
+    clue ring."""
+
+    def on_this_ring(entry):
+        if outside is None or entry.key == outside.key:
+            return None
+        if entry.key in OUTSIDE:
+            return (
+                f"{outside.name} is on this board and reads every ring cell as its "
+                "own clue, so a second outside-clue constraint cannot join it"
+            )
+        return ON_A_RING[entry.key]
 
     def fit(entry):
         if entry.templates:
             reason = FIXED
         elif entry.key in SUDOKU:
-            reason = SUDOKU[entry.key](base)
+            reason = SUDOKU[entry.key](base) or on_this_ring(entry)
         else:
             reason = NOT_BUILT
         return {"status": BLOCKED if reason else ALLOWED, "reason": reason or ""}
