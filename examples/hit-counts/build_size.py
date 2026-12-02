@@ -51,9 +51,8 @@ COMPONENTS = [
     "SideHitMatchingComponent.js",
 ]
 # main.js registers the pair component per paired ends and the single-line
-# component per unpaired group; the side components are main-global.js's
-# alone -- they need a whole side's clues, which only exists once every frame
-# line is drawn.
+# component per unpaired group, and no side component: those need a whole
+# side's clues, which a drawn board does not promise.
 LOCAL_COMPONENTS = ["HitCountsPairComponent.js", "HitCountsComponent.js"]
 
 

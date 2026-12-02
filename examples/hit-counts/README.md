@@ -25,7 +25,9 @@ no ordering. That makes Hit Counts simpler than Running Start.
   the board through the shared reader it splices in (`examples/_shared/frame-lines.js`,
   `docs/example-layout.md`), then registers the pair component per line plus
   the side-sum and side-hit-matching components below (both need a whole side,
-  so only a full frame has them).
+  so only a whole side of clues has them).
+- `main-chosen.js` — the chosen lane: only the ring cells in its one drawn
+  group are clues (`docs/line-contract.md`, "The chosen variant").
 - `HitCountsPairComponent.js` — one component for a whole line and both its
   clues, used wherever a line is clued at both ends. It reads the hits as a
   matching between digits and positions and prunes cells and clues against the

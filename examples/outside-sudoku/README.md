@@ -64,6 +64,7 @@ line as its window. That is weaker than the rule, never unsound.
 | `window-length.js` | The window-length reader, `// #include`d into both mains |
 | `main.js` | Local backend: one component per drawn group |
 | `main-global.js` | Global backend: the 4n frame lines, built from the board size |
+| `main-chosen.js` | Chosen lane: only the ring cells in its one drawn group are clues (`docs/line-contract.md`, "The chosen variant") |
 | `grid-geometry.mjs` | The board geometry the Node harnesses hand the mock puzzle |
 | `soundness-harness.mjs` | Soundness fuzz — zero removed true values |
 | `update-strength.test.mjs` | Never-weaker fuzz against the three deductions |
