@@ -272,6 +272,7 @@ def main():
             mine = count(build_link.board_doc(lines, {}, AUTHOR))
             cat = count(build_link.board_doc(lines, {}, AUTHOR, catalog=True))
             rec.update(lens=[len(x) for x in lines], component=mine, catalog=cat)
+            rec.update(grid=rows_of(grid), lines=lines)
             score = mine.get("branchPoints", 0)
             if score > best and mine.get("solutions") == 1:
                 best = score
