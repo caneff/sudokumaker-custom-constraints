@@ -134,6 +134,16 @@ for (const board of BOARDS) {
     'a side short of one clue gets no side component')
 }
 
+// A paste that left the refusal component out fails on its first run, a valid
+// selection included, and names it: failing only on a bad selection would leave
+// the setter with a constraint that looks whole until the one time it matters.
+for (const name of NAMES) {
+  const puzzle = { ...mockBoard({ width: 11 }), ...boxRegions(11, 11) }
+  assert.throws(() => runBackend(assembleSource(join(EXAMPLES, name, 'main-chosen.js')),
+    { puzzle, helpers, input: { groups: [] }, ctors: { RefuseSelectionComponent: 'not pasted' } }),
+  /paste RefuseSelectionComponent/, name)
+}
+
 // The refusal component stops the solve with its reason, on the cells at fault,
 // and rejects a filled grid.
 {

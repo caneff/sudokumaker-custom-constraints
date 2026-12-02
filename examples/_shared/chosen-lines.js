@@ -14,6 +14,11 @@
 // would reach the browser console only, and skipping the cell would leave the
 // setter believing it is a clue.
 function chosenFrame (puzzle, groups) {
+  // Asked on every run, not only when refusing: a paste without the component
+  // would otherwise work until the one selection it has to refuse.
+  if (typeof RefuseSelectionComponent !== 'function') {
+    throw new Error('paste RefuseSelectionComponent beside main-chosen.js')
+  }
   const all = frameLines(puzzle)
   const drawn = groups.filter(g => g.cells.length > 0)
   const cells = drawn.flatMap(g => g.cells.map(c => c | 0))

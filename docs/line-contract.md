@@ -119,15 +119,16 @@ frame to the chosen clues and the pairs to those chosen at both ends:
   `examples/_shared/RefuseSelectionComponent.js` stops the solve and the app
   prints the reason. Nothing else is registered.
 
-A paste of `main-chosen.js` needs `RefuseSelectionComponent` beside:
+A paste of `main-chosen.js` needs the components below, `RefuseSelectionComponent`
+in every one; without it the paste fails on its first run:
 
 | Example | Components | When each registers |
 |-|-|-|
-| numbered-rooms | `NumberedRoomsComponent` | per chosen clue |
-| outside-sudoku | `OutsideSudokuComponent` | per chosen clue |
-| running-start | `RunningStartComponent`, `RunningStartPairComponent` | per chosen clue; per line chosen at both ends |
-| skyscraper | `SkyscraperPairComponent`, `SkyscraperOneSidedComponent` | per line chosen at both ends; per clue whose far end is not chosen |
-| hit-counts | `HitCountsPairComponent`, `HitCountsComponent`, `SideSumComponent`, `SideHitMatchingComponent` | per line chosen at both ends; per clue whose far end is not chosen; per side with every clue chosen |
+| numbered-rooms | `NumberedRoomsComponent`, `RefuseSelectionComponent` | per chosen clue |
+| outside-sudoku | `OutsideSudokuComponent`, `RefuseSelectionComponent` | per chosen clue |
+| running-start | `RunningStartComponent`, `RunningStartPairComponent`, `RefuseSelectionComponent` | per chosen clue; per line chosen at both ends |
+| skyscraper | `SkyscraperPairComponent`, `SkyscraperOneSidedComponent`, `RefuseSelectionComponent` | per line chosen at both ends; per clue whose far end is not chosen |
+| hit-counts | `HitCountsPairComponent`, `HitCountsComponent`, `SideSumComponent`, `SideHitMatchingComponent`, `RefuseSelectionComponent` | per line chosen at both ends; per clue whose far end is not chosen; per side with every clue chosen |
 
 `examples/_shared/chosen-backends.test.mjs` holds it: a group of the whole ring
 registers exactly what `main-global.js` does.
