@@ -1,7 +1,6 @@
 # Shared helper for tests that need to know what a `just` recipe or the seam
 # runner (`tests/all.sh`) actually runs. Used by gate.test.py (check vs
 # check-full), ci_workflow.test.py (the CI matrix vs check-full),
-# pages_workflow.test.py (code_of only),
 # recipe_discovery.test.py and seam_runner.test.py, so all of them compare
 # against the same ground truth.
 
