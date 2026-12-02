@@ -179,7 +179,7 @@ for file in ["whole-grid-backends.test.mjs", "whole-grid-mains.test.mjs"]:
 # the main-global.js it is compared with, read by path.
 suite(
     "chosen-backends.test.mjs",
-    needs=[":data", ":js", "examples/outside-sudoku/window-length.js:js"]
+    needs=[":data", ":js", "examples/outside-sudoku/window-length.js:js", "examples/hit-counts/side-components.js:js"]
     + [
         f"examples/{example}/{main}.js:js"
         for example in ["hit-counts", "numbered-rooms", "outside-sudoku", "running-start", "skyscraper"]

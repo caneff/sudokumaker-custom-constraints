@@ -26,6 +26,8 @@ no ordering. That makes Hit Counts simpler than Running Start.
   `docs/example-layout.md`), then registers the pair component per line plus
   the side-sum and side-hit-matching components below (both need a whole side,
   so only a whole side of clues has them).
+- `side-components.js` — registers the two side components on each side with
+  every clue; spliced into both frame mains.
 - `main-chosen.js` — the chosen lane: only the ring cells in its one drawn
   group are clues (`docs/line-contract.md`, "The chosen variant").
 - `HitCountsPairComponent.js` — one component for a whole line and both its
