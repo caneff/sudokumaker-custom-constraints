@@ -53,8 +53,10 @@ about, because `frame-corners.js` pins them instead of a given.
   the board through the shared reader it splices in (`examples/_shared/frame-lines.js`,
   `docs/example-layout.md`), then registers the same line component plus the
   pair component below (it needs both ends of a line, which
-  only a full frame has). `PUZZLE_LINK.txt` and the sized variants ship this
+  a frame line has). `PUZZLE_LINK.txt` and the sized variants ship this
   file.
+- `main-chosen.js` — the chosen lane: only the ring cells in its one drawn
+  group are clues (`docs/line-contract.md`, "The chosen variant").
 - `RunningStartComponent.js` — the per-line component. Both directions of
   propagation plus the final check.
 - `RunningStartPairComponent.js` — couples two clues on opposite ends of one
@@ -141,8 +143,8 @@ all sound:
   permutation: the left increasing run and the right increasing-inward run can
   share at most one cell (the peak), so `A + B <= n + 1`. A run of equal digits
   would sit in both, so the component asks `getCellsCanHaveRepeats` for a house
-  first and goes quiet on a bare line — no loss, since `main-global.js` is the
-  only file that registers it and every frame line is a house. The
+  first and goes quiet on a bare line — no loss, since only `main-global.js`
+  and `main-chosen.js` register it and every frame line is a house. The
   pair component
   caps each clue at `n + 1` minus the other's smallest remaining value. When
   `A + B` is forced to exactly `n + 1`, the line is unimodal — strictly up to

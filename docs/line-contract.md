@@ -1,8 +1,8 @@
 # The line contract
 
 What an outside-clue component may assume about its line, how it learns the
-rest from the app, and how the local and global variants of one example share
-code. Decided on the map issue #187, ticket #191. Terms are in `GLOSSARY.md`.
+rest from the app, and how the local and global variants of one example, and
+its chosen lane, share code. Decided on the map issue #187, ticket #191. Terms are in `GLOSSARY.md`.
 
 ## Line kinds
 
@@ -126,7 +126,43 @@ Skyscraper's local variant ships the one-sided DP: a sweep over `(position,
 tallest so far, visible count)`, sound on every kind, no gate, and exact for a
 line whose cells are tied to nothing but their own candidates. It replaced the
 running cap of #196 once it cleared the timing bar (#206, #241). The two-clue
-DP is a pair shape, global only, gated on `oneToN`.
+DP is a pair shape, registered only where both ends are clues (the global
+variant and the chosen lane), gated on `oneToN`.
+
+## The chosen lane
+
+A third lane, `main-chosen.js`, for a setter who wants only some ring
+cells to be clues (#1066). The constraint takes **one** drawn group: the ring
+cells to activate. Each is a clue that reads its whole row or column inward,
+as in global; a ring cell outside the group is not a clue and nothing here
+constrains it, so two outside-clue rules can share one ring, each with its own
+group. It ships no puzzle link of its own.
+
+It splices in `examples/_shared/chosen-lines.js`, which filters the global
+frame to the chosen clues and the pairs to those chosen at both ends:
+
+- an empty group, or none, activates nothing;
+- a corner, an interior cell or a second group is **refused**:
+  `examples/_shared/RefuseSelectionComponent.js` stops the solve and the app
+  prints the reason. Nothing else is registered.
+
+A paste of `main-chosen.js` needs the components below, `RefuseSelectionComponent`
+in every one; without it the paste fails on its first run:
+
+| Example | Components | When each registers |
+|-|-|-|
+| numbered-rooms | `NumberedRoomsComponent`, `RefuseSelectionComponent` | per chosen clue |
+| outside-sudoku | `OutsideSudokuComponent`, `RefuseSelectionComponent` | per chosen clue |
+| running-start | `RunningStartComponent`, `RunningStartPairComponent`, `RefuseSelectionComponent` | per chosen clue; per line chosen at both ends |
+| skyscraper | `SkyscraperPairComponent`, `SkyscraperOneSidedComponent`, `RefuseSelectionComponent` | per line chosen at both ends; per clue whose far end is not chosen |
+| hit-counts | `HitCountsPairComponent`, `HitCountsComponent`, `SideSumComponent`, `SideHitMatchingComponent`, `RefuseSelectionComponent` | per line chosen at both ends; per clue whose far end is not chosen; per side with every clue chosen |
+
+`examples/_shared/chosen-backends.test.mjs` holds it: a group of the whole ring
+registers exactly what `main-global.js` does.
+
+It is a file of its own for the same reason `main.js` and `main-global.js` are
+two. It reads `input.groups` and builds the frame, so the layout check that
+holds those apart does not read it.
 
 ## Harness
 

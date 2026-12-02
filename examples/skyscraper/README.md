@@ -163,9 +163,11 @@ node examples/skyscraper/recovery-probe.mjs gen_6x6.json --search   # solve, cou
   the board through the shared reader it splices in (`examples/_shared/frame-lines.js`,
   `docs/example-layout.md`), then registers the two-clue DP per line.
 - `SkyscraperPairComponent.js` — the two-clue DP: both clues, the whole
-  line, and the final check. Global only.
+  line, and the final check. Global and chosen lanes only.
 - `SkyscraperOneSidedComponent.js` — the one-sided DP: one clue, one drawn
-  line of any shape. Local only.
+  line of any shape. Local and chosen lanes only.
+- `main-chosen.js` — the chosen lane: only the ring cells in its one drawn
+  group are clues (`docs/line-contract.md`, "The chosen variant").
 - `soundness-harness.mjs` — Node soundness fuzz for the pair component.
   Soundness = the component never removes a cell's true value. Run it:
   `node examples/skyscraper/soundness-harness.mjs` (`FUZZ=20000` for the deep

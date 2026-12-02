@@ -1,5 +1,5 @@
 // The side components need a whole side, which only exists once every frame
-// line is drawn, so they are main-global.js's alone.
+// line is drawn, so this lane registers none; main-global.js and main-chosen.js do.
 
 //! Each group is one clued line: cell 0 is the outside clue, the rest is the
 //! line read inward from the cell next to the clue.

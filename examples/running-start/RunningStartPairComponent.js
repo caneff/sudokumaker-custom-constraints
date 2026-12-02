@@ -16,8 +16,8 @@
 // and a pair left on `false` beside a line set to `true` would enforce
 // A + B <= n + 1 on a bare line, where a run of equal digits sits in both end
 // runs at once and the cap does not hold. Nothing is lost: only
-// main-global.js registers the pair (it needs both ends of a line, which only
-// a full frame has), and every frame line is a house.
+// main-global.js and main-chosen.js register the pair (it needs both ends of a
+// line, which only a frame line has), and every frame line is a house.
 
 // #include ../_shared/line-kind.js
 

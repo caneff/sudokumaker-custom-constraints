@@ -35,8 +35,8 @@ from lanes import main
 HERE = pathlib.Path(__file__).parent
 COMPONENTS = ["RunningStartComponent.js", "RunningStartPairComponent.js"]
 # main.js registers the line component alone, per drawn group; the pair
-# component is main-global.js's only -- it reads two lines' clues off the
-# shared frame, which a drawn group on its own does not carry.
+# component is not its -- it reads two lines' clues off the shared frame, which
+# a drawn group on its own does not carry.
 LOCAL_COMPONENTS = ["RunningStartComponent.js"]
 
 RULE_EXAMPLES = {

@@ -95,6 +95,7 @@ Run when present, skipped when absent:
 | --- | --- |
 | `.golden/` | Regression goldens for the recovery/speed probes, and the strength tests' frozen floors |
 | `recovery-probe.mjs` (+ test) | Recovery probe and its test |
+| `main-chosen.js` | The **chosen** lane's paste target: one drawn group of ring cells, each a frame clue (`docs/line-contract.md`, "The chosen variant"). No link ships it |
 | `build_size.py` | Builds boards at other sizes, and re-encodes a committed one with `--rebuild <n>` — current component code, no fresh CP-SAT search (`lanes.main`) |
 | `verify.py` | Uniqueness proof (CP-SAT). Never auto-discovered — wire it in yourself or leave it out: skyscraper's is a few sub-second solves and isofill-skyscraper's one proof of a few seconds (its README has the time), both named in `tests/all.sh`, which `just test` runs, isofill's searches for minutes and waits for `just verify-isofill`, outside-sudoku's is slow and is run by hand from its README |
 | any other `*.test.mjs` / `*.test.py` | Picked up by `just test`, no justfile edit needed; it needs its name in the `suites=[...]` of the example's `BUILD`. A test named in a `heavy_*` list in `tests/all.sh` runs under `just test-heavy` instead, so only `check-full` runs it |

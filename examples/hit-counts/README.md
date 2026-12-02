@@ -25,7 +25,11 @@ no ordering. That makes Hit Counts simpler than Running Start.
   the board through the shared reader it splices in (`examples/_shared/frame-lines.js`,
   `docs/example-layout.md`), then registers the pair component per line plus
   the side-sum and side-hit-matching components below (both need a whole side,
-  so only a full frame has them).
+  so only a whole side of clues has them).
+- `side-components.js` — registers the two side components on each side with
+  every clue; spliced into both frame mains.
+- `main-chosen.js` — the chosen lane: only the ring cells in its one drawn
+  group are clues (`docs/line-contract.md`, "The chosen variant").
 - `HitCountsPairComponent.js` — one component for a whole line and both its
   clues, used wherever a line is clued at both ends. It reads the hits as a
   matching between digits and positions and prunes cells and clues against the
@@ -92,9 +96,9 @@ sits there exactly once. Every column gives one hit, so the left clues sum to
 
 This couples every clue on a side: knowing `n - 1` of them fixes the last, and
 partial knowledge tightens the rest. `SideSumComponent` propagates it by bounds.
-`main-global.js` builds the interior's rows and columns once and names the four
-sides off them, so each side comes with its `n` clue cells and a full frame is
-what makes the sum exactly `n`.
+`side-components.js` builds the interior's rows and columns once and walks the
+four sides off them, so each side comes with its `n` clue cells, and having every
+clue on the side is what makes the sum exactly `n`.
 
 The proof leans on the **crossing** lines, not the clued ones: it is column `j`
 holding digit `j` exactly once that gives the one hit per column. So each side
