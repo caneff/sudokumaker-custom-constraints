@@ -122,3 +122,70 @@ non-deterministic solve off, no busy-load warning.
 two-row rule applied to the ratios: both rows are at or under 0.9. The app's
 search, counted in Node, reaches 5032 branch points on the catalog link and
 2057 on the component's, one solution each.
+
+**The zero-given board set (#1063).** One board decides nothing, so five of
+the 30 zero-given boards of
+`docs/research/2026-12-01-index-lines-zero-given-hunt/` are fixed as a set in
+`zero_given/` (`k<n>.json` is candidate n), spread over the ratio of the
+component's branch points to the catalog's: candidate 11 (0.30, its best
+case), 22 (0.78), 2 (1.13), 8 (3.22) and 24 (6.36). `build_link.test.py` builds
+each on both backends. Each link was built with `build_link.py --gen
+examples/index-lines/zero_given/k<n>.json` (`--catalog` for the baseline,
+`_old` the shipped component) and timed with `just time-link`, 3 reps,
+non-deterministic solve off. Rows first taken under the busy-load warning were
+rerun on a quiet machine; the rows here ran without it. `just time-link`
+prints no verdict.
+
+**The catalog against the shipped component.**
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_old.txt (b) cold | 11300ms | 2700ms | 0.24 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_old.txt (b) after-logical | 11300ms | 2700ms | 0.24 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_old.txt (b) cold | 1100ms | 600ms | 0.55 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_old.txt (b) after-logical | 900ms | 500ms | 0.56 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_old.txt (b) cold | 1400ms | 1100ms | 0.79 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_old.txt (b) after-logical | 1200ms | 1200ms | 1.00 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_old.txt (b) cold | 3500ms | 8600ms | 2.46 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_old.txt (b) after-logical | 3700ms | 8400ms | 2.27 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_old.txt (b) cold | 1300ms | 5500ms | 4.23 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_old.txt (b) after-logical | 1200ms | 500ms | 0.42 | — |
+
+**Read against the two-row rule** (at most 0.9 on one row, at most 1.1 on the
+other). Board by board it passes on 11, 22 and 2, and fails on 8 (2.46 and
+2.27) and 24 (4.23 cold). Over the set, on the geometric mean of the five
+ratios, it reads 1.01 cold and 0.66 after-logical, which passes; the five
+medians summed read 0.99 cold (18500 vs 18600 ms) and 0.73 after-logical
+(13300 vs 18300 ms). So the component passes overall and loses badly on some
+boards. Branch points over the five total 62047 against the catalog's 45066.
+
+**A tried fix, not shipped.** Rank components that make the app guess as the
+catalog's `Index` components do
+(`docs/research/2026-12-02-index-lines-branch-ranking/`, `_new` below) were
+timed the same way:
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_new.txt (b) cold | 11600ms | 9200ms | 0.79 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k11_catalog.txt (a) vs k11_new.txt (b) after-logical | 11500ms | 9200ms | 0.80 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_new.txt (b) cold | 900ms | 1000ms | 1.11 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k22_catalog.txt (a) vs k22_new.txt (b) after-logical | 700ms | 600ms | 0.86 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_new.txt (b) cold | 1300ms | 900ms | 0.69 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k2_catalog.txt (a) vs k2_new.txt (b) after-logical | 1200ms | 900ms | 0.75 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_new.txt (b) cold | 3600ms | 3000ms | 0.83 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k8_catalog.txt (a) vs k8_new.txt (b) after-logical | 3800ms | 3100ms | 0.82 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_new.txt (b) cold | 1300ms | 1500ms | 1.15 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | k24_catalog.txt (a) vs k24_new.txt (b) after-logical | 1000ms | 400ms | 0.40 | — |
+
+Board by board these pass on 11, 2 and 8 and fail on 22 (1.11 cold) and 24
+(1.15 cold). Geometric means: 0.90 cold (0.899), 0.70 after-logical; summed
+medians 0.83 and 0.78; branch points 39125 against 45066. The fix does not
+ship: against the shipped component on `timing_board.json`, interleaved, it
+reads
+
+| date | app | board | baseline | candidate | ratio | verdict |
+|-|-|-|-|-|-|-|
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_old.txt (a) vs timing_board_new.txt (b) cold | 800ms | 1600ms | 2.00 | — |
+| 2026-12-02 | v2026.10.05-a3aef4c, logic steps: none | timing_board_old.txt (a) vs timing_board_new.txt (b) after-logical | 100ms | 100ms | 1.00 | — |
+
+The fix and the shipped component were not interleaved on the five boards.
