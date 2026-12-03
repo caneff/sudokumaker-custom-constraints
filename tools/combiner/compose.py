@@ -3,6 +3,10 @@
 # shared builders' (examples/_shared/), and each constraint's code is read from
 # its example's directory, so a built board carries what the tree holds now.
 #
+# Every board ends with count-digits-gac's takeover constraint
+# (takeover/main-takeover.js), which is no rule of the puzzle: it swaps in
+# stronger count and required-digits components where the board has them.
+#
 # Any outside-clue constraint puts one ring of clue cells around the base
 # (ringed.py); the base's width and height are the grid's, without the ring.
 #
@@ -133,6 +137,9 @@ def build(base, keys):
     unnamed = "Sudoku" if base.kind == SUDOKU else "No base rule"
     puzzle["name"] = " + ".join(filter(None, names)) or unnamed
     puzzle["comment"] = "\n".join(filter(None, lines))
+    # Last: it upgrades only the components of the constraints above it.
+    takeover = example_module("count-digits-gac", "build_takeover")
+    puzzle["constraints"].append(takeover.takeover_constraint())
     return puzzle_doc(puzzle, sudokupad_export=True)
 
 

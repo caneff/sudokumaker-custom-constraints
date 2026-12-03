@@ -82,6 +82,8 @@ CHOSEN = {
 }
 CHOSEN = {key: [*names, "RefuseSelectionComponent"] for key, names in CHOSEN.items()}
 FRAME = ["Frame Rows and Columns", "Frame Corners"]
+# The constraint every built board ends with, which is no rule of the puzzle.
+TAKEOVER = "Stronger count and required digits"
 
 # The bases with no rows, columns or boxes as houses, each at a size that is not
 # square: the request, then the rule that ships as a constraint, if any.
@@ -133,11 +135,12 @@ def refused(url, **changes):
 
 
 def customs(doc):
-    """The doc's custom constraints, by name."""
+    """The doc's custom constraints, by name, but for the takeover, which is
+    on every board (every_board_ends_with_the_takeover)."""
     return {
         c["definition"]["name"]: c
         for c in doc["puzzle"]["constraints"]
-        if c["type"] == 1000
+        if c["type"] == 1000 and c["definition"]["name"] != TAKEOVER
     }
 
 
@@ -154,6 +157,29 @@ def regions(doc):
     found = [c["regions"] for c in doc["puzzle"]["constraints"] if c["type"] == 1]
     assert len(found) <= 1, "more than one regions constraint"
     return found[0] if found else None
+
+
+def every_board_ends_with_the_takeover(url):
+    """Listed last: it upgrades only the components of constraints above it."""
+    isofill = HOUSELESS["isofill"][0]
+    for changes in (
+        {},
+        {"addons": ALL_FIVE, "house_gac": True},
+        {"addons": ["hit-counts"]},
+        {"addons": ["skyscraper", "hit-counts", "greatest-line"], "house_gac": True},
+        *({"base": base, **shape} for base, (shape, _) in HOUSELESS.items()),
+        {"base": "isofill", **isofill, "addons": ["skyscraper"]},
+    ):
+        constraints = built(url, **changes)["doc"]["puzzle"]["constraints"]
+        last = constraints[-1]
+        assert last.get("definition", {}).get("name") == TAKEOVER, (
+            f"{changes} ends with {last}"
+        )
+        ships_what_it_registers(
+            last, ["CountDigitsGacComponent", "RequiredDigitsGacComponent"], changes
+        )
+        names = [c.get("definition", {}).get("name") for c in constraints]
+        assert names.count(TAKEOVER) == 1, f"{changes}: {names}"
 
 
 def a_stack_of_all_five_is_built(url):
@@ -456,7 +482,8 @@ def a_base_with_no_houses_is_built(url):
         assert puzzle["cells"] == [{}] * (width * height), base
         # Nothing else is there: no regions, and no rows or columns.
         kinds = [c["type"] for c in puzzle["constraints"]]
-        assert sorted(kinds) == [0] + [1000] * (len(rule) + len(PLAIN)), base
+        # The one past the rule and the add-ons is the takeover.
+        assert sorted(kinds) == [0] + [1000] * (len(rule) + len(PLAIN) + 1), base
         found = customs(doc)
         assert set(found) == {*rule, *list(COMPONENTS)[:4]}, f"{base}: {set(found)}"
         for name, want in {**rule, **COMPONENTS}.items():
@@ -1202,6 +1229,7 @@ def main():
     threading.Thread(target=running.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{port}"
     for case in (
+        every_board_ends_with_the_takeover,
         a_stack_of_all_five_is_built,
         each_addon_alone_is_built,
         the_board_is_the_size_asked,

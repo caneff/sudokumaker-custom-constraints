@@ -45,6 +45,7 @@ RequiredDigits rules already on the board and registers the components above
 over the same cells. Its component boxes hold `CountDigitsGacComponent` and
 `RequiredDigitsGacComponent`. To use it, open `takeover/quadruples/PUZZLE_LINK.txt`
 and copy the "Stronger count and required digits" constraint to your puzzle.
+The combiner (`tools/combiner/`) ends every board it builds with it.
 
 | On the board | Upgraded |
 |---|---|
