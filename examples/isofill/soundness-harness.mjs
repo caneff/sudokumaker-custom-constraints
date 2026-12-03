@@ -288,6 +288,17 @@ const uneven = makePuzzle(Object.fromEntries(sevenCells.map(c => [c, 0])), () =>
 const unevenInst = construct(mod, 'isofill', sevenCells, 7, 1)
 runUpdate(mod, unevenInst, uneven)
 const unevenOk = uneven.stopMessage() !== null && uneven.stopMessage().includes('do not split evenly')
+// A lowest digit named by the main code, below which the board has another: a
+// 3x3 of digits 1-9 on a board of 0-9. The cells still hold a 0 candidate, which
+// is another rule's to remove. Nine digits split nine cells, so the placed 1
+// leaves every other cell and nothing else goes.
+const nine = shapeOf(3, 3).cells
+const above0 = makePuzzle(Object.fromEntries(nine.map(c => [c, c + 1])), (c, v) => (c === 0 ? [v] : ALL10))
+const above0Inst = construct(mod, 'isofill', nine, 3, 3, 1)
+runUpdate(mod, above0Inst, above0)
+const above0Ok = above0.stopMessage() === null &&
+  nine.slice(1).every(c => above0.getCandidates(c).size === 9 && !above0.getCandidates(c).has(1)) &&
+  mod.validate(above0Inst, makePuzzle(Object.fromEntries(nine.map(c => [c, c + 1])), (c, v) => [v]))
 const CHECKS = {
   'cap fired': capOk,
   'force fired': forceOk,
@@ -314,6 +325,7 @@ const CHECKS = {
   'rect bottom-row arc fired': rectArcBottomOk,
   'rect left-column arc fired': rectArcLeftOk,
   'uneven split stops': unevenOk,
+  'lowest digit above the board\'s': above0Ok,
   validate: validateOk
 }
 console.log(Object.entries(CHECKS).map(([name, pass]) => `${name}: ${pass}`).join(' | '), `(${reads} reads)`)
