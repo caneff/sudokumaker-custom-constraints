@@ -120,7 +120,8 @@ def answer(request):
 
 
 def build(base, keys):
-    """The empty template of `base` carrying the constraints `keys`."""
+    """The empty template of `base` carrying the constraints `keys`, then the
+    takeover."""
     rules = [entry for entry in map(BY_KEY.get, keys) if entry.key != HOUSE_GAC]
     outside = [key for key in keys if key in OUTSIDE]
     if outside:

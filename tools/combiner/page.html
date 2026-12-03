@@ -156,6 +156,8 @@ function showTemplate ({ doc, box, ring, select, refusals = [] }, base) {
       el('li', {}, `${p.width - edge} wide, ${p.height - edge} tall, digits ${p.minDigit}-${p.maxDigit}`),
       ...(ring ? [el('li', {}, 'One ring of clue cells around the grid')] : []),
       ...(select.length ? [el('li', {}, `To do in SudokuMaker: select the clue cells of ${select.join(' and ')}, one group each`)] : []),
+      // The takeover is the last custom constraint of every board.
+      el('li', {}, `In SudokuMaker: keep “${customs.at(-1)}” last in the Elements list. An element you add below it keeps its built-in strength`),
       el('li', {}, base !== 'sudoku'
         ? 'No rows, columns or boxes: digits may repeat'
         : box ? `Boxes ${box[1]} wide, ${box[0]} tall` : 'No boxes: draw your own regions in SudokuMaker'),
