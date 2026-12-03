@@ -12,7 +12,9 @@
 #
 # Not covered: the page in a browser and the live app (hand-run).
 
+import contextlib
 import copy
+import io
 import itertools
 import json
 import pathlib
@@ -24,9 +26,9 @@ import urllib.request
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / "examples/_shared"))
+import server
 from component_scan import describe_mismatch, mismatch
 from search_count import SearchCount
-from server import make_server
 from sudoku_kit import link_codec
 
 REQUEST = {
@@ -271,7 +273,7 @@ def an_outside_clue_constraint_puts_a_ring_round_the_grid(url):
 
 def a_ring_goes_round_a_board_that_is_not_square(url):
     """4 wide and 6 tall. Its lines are not all 1 to their own length, where the
-    two-clue skyscraper component checks nothing, so the one-sided one ships."""
+    skyscraper pair component checks nothing, so the one-sided one ships."""
     base = {"width": 4, "height": 6, "max_digit": 6}
     for key, components in (
         ("skyscraper", ["SkyscraperOneSidedComponent"]),
@@ -395,7 +397,11 @@ def outside_clue_constraints_share_a_ring(url):
         cages = [c["cages"][0]["value"] for c in puzzle["constraints"] if "cages" in c]
         want = (0, ["00"]) if "hit-counts" in keys else (1, [])
         assert (puzzle["minDigit"], cages) == want, keys
-    for changes in ({"width": 4, "height": 6, "max_digit": 6}, {"max_digit": 10}):
+    for changes in (
+        {"width": 4, "height": 6, "max_digit": 6},
+        {"max_digit": 10},
+        {"min_digit": 0},
+    ):
         doc = built(url, addons=["skyscraper", "running-start"], **changes)["doc"]
         ships_what_it_registers(
             customs(doc)["Skyscrapers"],
@@ -629,6 +635,77 @@ def sharing_a_ring_off_sudoku_still_says_to_select_the_cells(url):
     }
 
 
+def numbered_rooms_takes_any_sudoku_when_it_shares_the_ring(url):
+    """Alone, every edge cell must be a position; sharing, only the lines whose
+    clue the setter selects."""
+    for changes in (
+        {"width": 4, "height": 6, "max_digit": 6},
+        {"min_digit": 0, "max_digit": 8},
+        {"min_digit": 9, "max_digit": 17},
+    ):
+        assert set(refused(url, addons=["numbered-rooms"], **changes)) == {
+            "Numbered Rooms"
+        }
+        addons = ["numbered-rooms", "outside-sudoku"]
+        built(url, addons=addons, **changes)
+    got = refused(url, addons=addons, min_digit=10, max_digit=18)
+    assert set(got) == {"Numbered Rooms"} and "start at 10" in got["Numbered Rooms"]
+
+
+def the_fit_warns_where_a_true_clue_is_no_digit(url):
+    """A clue of Skyscrapers or Running Start can be one more than the highest
+    digit when 0 is a digit too, and Up to N aims at a line's own number."""
+    climbs = ("skyscraper", "running-start")
+
+    def warned(**changes):
+        fit = built(url, **changes)["fit"]
+        assert all(fit[key]["status"] != "blocked" for key in (*climbs, "up-to-n"))
+        return (
+            ["climbs through all" in fit[key]["reason"] for key in climbs],
+            "without a clue" in fit["up-to-n"]["reason"],
+        )
+
+    both, neither = [True, True], [False, False]
+    assert warned() == warned(min_digit=0) == (neither, False)
+    assert warned(min_digit=0, max_digit=8) == (both, True)
+    ten = {"base": "isofill", "width": 10, "height": 10, "min_digit": 0}
+    assert warned(**ten) == (both, True)
+    # Every line is shorter than the digits are many.
+    none = {"base": "none", "width": 6, "height": 4, "min_digit": 0}
+    assert warned(**none, max_digit=6) == (neither, False)
+    assert warned(**none, max_digit=5) == (both, True)
+    assert warned(**none, max_digit=3) == (both, True)
+    fit = built(url, **none, max_digit=3)["fit"]
+    assert "all 4 digits has the clue 4" in fit["skyscraper"]["reason"]
+    assert "numbered 4, 5, 6 without" in fit["up-to-n"]["reason"]
+
+
+def the_answer_says_what_the_setter_still_selects(url):
+    for addons, ring, select in (
+        (["greatest-line"], False, []),
+        (["outside-sudoku", "greatest-line"], True, []),
+        (["outside-sudoku", "skyscraper"], True, ["Outside Sudoku", "Skyscrapers"]),
+    ):
+        answer = built(url, addons=addons)
+        assert (answer["ring"], answer["select"]) == (ring, select), addons
+
+
+def a_fault_of_the_combiner_is_named(url):
+    """The page shows the reason, not a connection that drops."""
+
+    def broken(request):
+        raise AssertionError("main-ringed.js has moved on")
+
+    real, server.answer = server.answer, broken
+    try:
+        with contextlib.redirect_stderr(io.StringIO()) as terminal:
+            status, answer = post(url, REQUEST)
+    finally:
+        server.answer = real
+    assert status == 500 and "main-ringed.js has moved on" in answer["error"], answer
+    assert "Traceback" in terminal.getvalue()
+
+
 def a_base_that_cannot_work_is_refused(url):
     for changes, said in (
         ({"max_digit": 8}, "needs 9 different digits"),
@@ -636,6 +713,8 @@ def a_base_that_cannot_work_is_refused(url):
         ({"min_digit": -1}, "not a range within 0-29"),
         ({"min_digit": 5, "max_digit": 4}, "not a range"),
         ({"width": 0}, "no cells"),
+        ({"base": "none", "width": 30}, "a side of 30 cells is past 29"),
+        ({"base": "fillomino", "height": 40}, "a side of 40 cells is past 29"),
         ({"box": [2, 4]}, "do not tile"),
         ({"box": [0, 3]}, "do not tile"),
         ({"box": [3, 9]}, "a box of 27 cells"),
@@ -664,7 +743,10 @@ def a_body_that_is_no_build_request_is_an_error(url):
         ([], "exactly the fields"),
         (missing, "exactly the fields"),
         ({**REQUEST, "width": "9"}, "whole numbers"),
+        # A JSON true is a Python int.
+        ({**REQUEST, "width": True}, "whole numbers"),
         ({**REQUEST, "box": [3]}, "box is null"),
+        ({**REQUEST, "box": [True, 9]}, "box is null"),
         ({**REQUEST, "base": "kakuro"}, "base is one of"),
         ({**REQUEST, "base": ["none"]}, "base is one of"),
         ({**REQUEST, "addons": ["no-such"]}, "addons is a list"),
@@ -706,14 +788,16 @@ def filled(doc, grid, groups=()):
 
 def accepts(solver, doc):
     """Does the app's solver take the filled board as a solution? A throw in
-    any of the board's code is raised, not read as a refusal."""
+    any of the board's code is raised, not read as a refusal, and a search
+    stopped at its cap is neither answer."""
     try:
-        solver.count(doc)
-        return True
+        result = solver.count(doc)
     except RuntimeError as e:
         if "rejected the initial grid" in str(e) or "found 0 solutions" in str(e):
             return False
         raise
+    assert not result["capped"], f"the search was stopped, no answer: {result}"
+    return True
 
 
 # Clues true of GRID_9, as a setter would draw them: (constraint, cells, value).
@@ -1060,6 +1144,22 @@ def the_app_accepts_two_rules_on_one_ring(url, solver):
                 )
 
 
+def the_app_accepts_one_numbered_room_on_a_rectangle(url, solver):
+    """Row 1's left clue is the one numbered room, and every other ring cell is
+    a skyscraper clue. Row 1 is 1 4 2 5, so its first cell holds the clue."""
+    addons = ["skyscraper", "numbered-rooms"]
+    doc = built(url, width=4, height=6, max_digit=6, addons=addons)["doc"]
+    left = [r * 6 for r in range(1, 7)]
+    others = [*left[1:], *(c + 5 for c in left), *range(1, 5), *range(43, 47)]
+    for key, cells in (("numbered-rooms", left[:1]), ("skyscraper", others)):
+        groups = customs(doc)[OUTSIDE[key][0]]["input"]["groups"]
+        groups.append({"cells": cells, "value": ""})
+    rows, *sides = CLUES_4X6["skyscraper"][0]
+    for clue, true in (("1", True), ("4", False)):
+        board = ringed(doc, GRID_4X6, (clue + rows[1:], *sides))
+        assert accepts(solver, board) == true, clue
+
+
 def the_app_accepts_drawn_constraints_on_a_ringed_board(url, solver):
     """The plain-grid constraints the fit lets onto a ringed board, beside the
     rule whose clues are in the ring."""
@@ -1096,9 +1196,11 @@ def the_app_reads_the_rows_columns_and_boxes(url, solver):
 
 
 def main():
-    server = make_server()
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{server.server_address[1]}"
+    running = server.make_server()
+    host, port = running.server_address
+    assert host == "127.0.0.1", f"the combiner listens past localhost: {host}"
+    threading.Thread(target=running.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{port}"
     for case in (
         a_stack_of_all_five_is_built,
         each_addon_alone_is_built,
@@ -1120,12 +1222,16 @@ def main():
         hit_counts_handles_0_on_a_base_with_no_houses,
         what_stands_in_an_outside_clue_s_way_off_sudoku,
         sharing_a_ring_off_sudoku_still_says_to_select_the_cells,
+        numbered_rooms_takes_any_sudoku_when_it_shares_the_ring,
+        the_fit_warns_where_a_true_clue_is_no_digit,
+        the_answer_says_what_the_setter_still_selects,
+        a_fault_of_the_combiner_is_named,
         a_base_that_cannot_work_is_refused,
         a_body_that_is_no_build_request_is_an_error,
         every_answer_carries_the_fit_of_every_row,
     ):
         case(url)
-    solver = SearchCount(1000)
+    solver = SearchCount(100_000)
     the_app_accepts_a_known_solution(url, solver)
     the_app_reads_the_rows_columns_and_boxes(url, solver)
     the_app_accepts_a_solution_on_a_base_with_no_houses(url, solver)
@@ -1134,9 +1240,10 @@ def main():
     the_app_finds_the_grid_from_its_corners_and_clues(url, solver)
     the_app_accepts_a_shared_ring_round_an_isofill(url, solver)
     the_app_accepts_two_rules_on_one_ring(url, solver)
+    the_app_accepts_one_numbered_room_on_a_rectangle(url, solver)
     the_app_accepts_drawn_constraints_on_a_ringed_board(url, solver)
     solver.close()
-    server.shutdown()
+    running.shutdown()
     print("combiner.test.py: ok")
 
 

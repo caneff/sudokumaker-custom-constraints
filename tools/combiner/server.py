@@ -6,13 +6,16 @@
 # It listens on localhost only, on a free port, opens the page in Chrome's
 # personal profile and runs until the terminal closes or Ctrl-C. It serves the
 # page at `/` and answers the build request at `POST /build` (compose.answer):
-# 200 with a doc or the refusals, 400 for a body that is no build request. The page builds the link itself; nothing is sent to SudokuMaker.
+# 200 with a doc or the refusals, 400 for a body that is no build request, 500
+# for a fault of its own. The page builds the link itself; nothing is sent to
+# SudokuMaker.
 
 import dataclasses
 import json
 import pathlib
 import subprocess
 import sys
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from compose import CATALOG, BadRequest, answer
@@ -48,6 +51,12 @@ class Handler(BaseHTTPRequestHandler):
             status, reply = 200, answer(json.loads(body))
         except (BadRequest, json.JSONDecodeError, UnicodeDecodeError) as e:
             status, reply = 400, {"error": str(e)}
+        except Exception as e:
+            # A fault of the combiner's own: the page shows it, and the terminal
+            # has the traceback.
+            traceback.print_exc()
+            reason = f"the combiner failed ({type(e).__name__}: {e}); see its terminal"
+            status, reply = 500, {"error": reason}
         self._send(status, "application/json", json.dumps(reply))
 
     def _send(self, status, content_type, text):

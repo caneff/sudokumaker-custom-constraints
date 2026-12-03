@@ -38,7 +38,7 @@ CATALOG = (
         name="Greatest Line",
         rule="Along each line, exactly one cell is greater than the sum of any two other cells on that line.",
         sizes="any",
-        digits="1-29",
+        digits="0-29",
         timing=(Board("9x9", "d8z8CCpNww"),),
     ),
     Entry(
@@ -46,7 +46,7 @@ CATALOG = (
         name="Index Lines",
         rule="Along an index line, the digit in the Nth cell from the start (the diamond) is the position along the line where N appears. So 3214 is valid: the 1st digit, 3, says the 3rd digit is a 1.",
         sizes="any; a line is at most as long as the highest digit",
-        digits="1-29",
+        digits="0-29",
         timing=(Board("9x9", "nqwDbwpMkj"),),
     ),
     Entry(
@@ -54,7 +54,7 @@ CATALOG = (
         name="Paired Diagonal Clues",
         rule="Each number sits on exactly two diagonal arrows. One is a little killer clue (the digits along its diagonal add up to it) and the other a look-and-say clue (2315 means two 3s and one 5). The solver works out which is which; neither arrow satisfies both readings.",
         sizes="any",
-        digits="1-29",
+        digits="0-29",
         timing=(
             Board("9x9", "NFhGCqMCCF"),
             Board("fillomino 9x7", "Ff9pcbggCg"),
@@ -65,7 +65,7 @@ CATALOG = (
         name="Up to N",
         rule="A clue at the end of row or column N is the sum of the digits before the first N, read inward. A line that starts with its N has the clue 0.",
         sizes="any",
-        digits="1-29",
+        digits="0-29",
         timing=(
             Board("4x4", "DQNKk8CWPn"),
             Board("6x6", "f6dGKzQqWz"),
@@ -78,7 +78,7 @@ CATALOG = (
         name="Dutch Flatmates",
         rule="Every 5 needs a flatmate: a 1 in the cell directly above it, or a 9 in the cell directly below it.",
         sizes="any square",
-        digits="1-29",
+        digits="0-29",
         timing=(Board("9x9", "hcrRRwfW8H"),),
     ),
     Entry(
@@ -164,7 +164,7 @@ CATALOG = (
         key="fillomino",
         name="Fillomino",
         rule="Divide the grid into regions of connected cells. Every cell of a region of k cells holds k, and two regions of the same size never share an edge. Values go up to 29.",
-        sizes="7x5, 12x12",
+        sizes="any",
         digits="1-29",
         timing=(
             Board("7x5", "JBH8djrBDm"),
@@ -175,8 +175,8 @@ CATALOG = (
         key="isofill",
         name="ISOFILL",
         rule="Divide the grid into equal regions of connected cells, ten of ten on a 10x10. Every cell in a region holds the same digit, and every digit is used.",
-        sizes="9x9, 10x10",
-        digits="0-9",
+        sizes="any the digits split evenly",
+        digits="0-29",
         timing=(
             Board("9x9", "fbdKQ9tJMh"),
             Board("10x10", "LKwMLb7ncd"),

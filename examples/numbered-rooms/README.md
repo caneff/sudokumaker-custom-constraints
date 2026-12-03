@@ -95,7 +95,7 @@ per-line component below carries the whole example.
   `build_doc` directly, so the link's grid, givens, and shown clues stay
   exactly what the seed produced and only the embedded code changes.
 - `main-chosen.js` — the chosen lane: only the ring cells in its one drawn
-  group are clues (`docs/line-contract.md`, "The chosen variant").
+  group are clues (`docs/line-contract.md`, "The chosen lane").
 - `main.js`, `main-global.js`, `NumberedRoomsComponent.js` — paste
   `NumberedRoomsComponent.js` plus one main file into the SudokuMaker
   constraint editor, replacing the old backend and `CustomIndexComponent`.

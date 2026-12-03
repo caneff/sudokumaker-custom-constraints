@@ -237,6 +237,15 @@ def make_lines(n, height=None):
     return lines
 
 
+def box_regions(width, height, box_height, box_width):
+    """Each cell's box, row by row, the boxes numbered the same way."""
+    return [
+        r // box_height * (width // box_width) + c // box_width
+        for r in range(height)
+        for c in range(width)
+    ]
+
+
 def save_board(board, path):
     """Write `board` to `path` as the gen JSON `load_board` reads back.
 

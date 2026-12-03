@@ -20,7 +20,8 @@
   fieldset:disabled { opacity: .45; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1rem; align-items: start; }
   @media (max-width: 70rem) { .cols { grid-template-columns: minmax(0, 1fr); } }
-  aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
+  aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
+  #template { overflow: auto; min-height: 0; }
   table { width: 100%; border-collapse: collapse; font-size: .92rem; }
   th, td { padding: .4rem .6rem .4rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--edge); }
   thead th { color: var(--muted); font-size: .85rem; }
@@ -35,7 +36,7 @@
   ul { margin: .2rem 0 .6rem; padding-left: 1.1rem; }
   .refusal { color: var(--bad); }
   #rules { white-space: pre-line; font-size: .85rem; color: var(--muted); }
-  #open { width: 100%; padding: .55rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 700 1rem system-ui, sans-serif; cursor: pointer; }
+  #open { flex: none; margin-top: .6rem; width: 100%; padding: .55rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 700 1rem system-ui, sans-serif; cursor: pointer; }
   #open:disabled { background: #bdb6d6; cursor: not-allowed; }
 </style>
 </head>
@@ -127,7 +128,18 @@ function showFit () {
   }
 }
 
-function showTemplate ({ doc, box, refusals = [] }, base) {
+// With no answer for this base, the last base's fit must not stand for it.
+function showNoFit () {
+  fit = null
+  for (const [key, { row, tick, status }] of rows) {
+    tick.disabled = false
+    tick.checked = ticked.has(key)
+    row.className = tick.checked ? 'on' : ''
+    status.textContent = 'not known for this base'
+  }
+}
+
+function showTemplate ({ doc, box, ring, select, refusals = [] }, base) {
   if (!doc) {
     $('template').replaceChildren(el('p', {}, 'This board cannot be built:'),
       el('ul', {}, ...refusals.map(r => el('li', { className: 'refusal' }, el('strong', {}, r.name), `: ${r.reason}`))))
@@ -136,17 +148,14 @@ function showTemplate ({ doc, box, refusals = [] }, base) {
   const p = doc.puzzle
   const customs = p.constraints.filter(c => c.definition).map(c => c.definition.name)
   // The doc's size counts the ring of clue cells; the base's does not.
-  const ring = customs.includes('Frame Corners') ? 1 : 0
-  // Only the lane that reads selected ring cells carries this component.
-  const selects = p.constraints.filter(c => c.definition?.components.some(k => k.name === 'RefuseSelectionComponent'))
-    .map(c => c.definition.name)
+  const edge = ring ? 2 : 0
   const cages = p.constraints.filter(c => c.cages).map(c => c.name)
   $('template').replaceChildren(
     el('p', {}, el('strong', {}, p.name)),
     el('ul', {},
-      el('li', {}, `${p.width - 2 * ring} wide, ${p.height - 2 * ring} tall, digits ${p.minDigit}-${p.maxDigit}`),
+      el('li', {}, `${p.width - edge} wide, ${p.height - edge} tall, digits ${p.minDigit}-${p.maxDigit}`),
       ...(ring ? [el('li', {}, 'One ring of clue cells around the grid')] : []),
-      ...(selects.length ? [el('li', {}, `To do in SudokuMaker: select the clue cells of ${selects.join(' and ')}, one group each`)] : []),
+      ...(select.length ? [el('li', {}, `To do in SudokuMaker: select the clue cells of ${select.join(' and ')}, one group each`)] : []),
       el('li', {}, base !== 'sudoku'
         ? 'No rows, columns or boxes: digits may repeat'
         : box ? `Boxes ${box[1]} wide, ${box[0]} tall` : 'No boxes: draw your own regions in SudokuMaker'),
@@ -188,7 +197,9 @@ async function refresh () {
   $('boxes').disabled = $('base').elements.base.value !== 'sudoku'
   try {
     const request = requested()
-    const response = await fetch('/build', { method: 'POST', body: JSON.stringify(request) })
+    const response = await fetch('/build', { method: 'POST', body: JSON.stringify(request) }).catch(e => {
+      throw new Error(`no answer from the combiner (is its terminal still open?): ${e.message}`)
+    })
     const answer = await response.json()
     if (mine !== latest) return
     if (answer.error) throw new Error(answer.error)
@@ -200,7 +211,7 @@ async function refresh () {
       // The base decides whether House GAC fits, and this answer is the first
       // to say so for a new base.
       if (request.house_gac !== (ticked.has(GAC) && fit[GAC].status === 'allowed')) return refresh()
-    }
+    } else showNoFit()
     showTemplate(answer, request.base)
     if (!answer.doc) return
     const made = await linkTo(answer.doc)
@@ -209,8 +220,8 @@ async function refresh () {
     $('open').disabled = false
   } catch (e) {
     if (mine !== latest) return
-    const reason = e instanceof TypeError ? `no answer from the combiner (is its terminal still open?): ${e.message}` : e.message
-    showTemplate({ refusals: [{ name: 'Request', reason }] })
+    showNoFit()
+    showTemplate({ refusals: [{ name: 'Request', reason: e.message }] })
   }
 }
 

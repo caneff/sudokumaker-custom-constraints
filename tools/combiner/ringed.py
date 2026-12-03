@@ -7,7 +7,7 @@
 # chosen: the setter selects each one's clue cells in SudokuMaker.
 
 import sys
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from example_module import EXAMPLES, example_module
 from fit import SUDOKU
@@ -22,46 +22,39 @@ from lanes import RingGlobal
 REFUSE_SELECTION = "../_shared/RefuseSelectionComponent.js"
 
 
-class OneSidedGlobal(RingGlobal):
-    """Skyscrapers on a board whose lines are not all 1 to their own length.
-    The two-clue component checks nothing on such a line, so each clue gets the
-    one-sided component, which assumes nothing about its line."""
+@dataclass(frozen=True)
+class CombinerLane(RingGlobal):
+    """A ring lane no example ships a board on, for `build_doc` alone: it has no
+    committed link to check or rebuild. `chosen` is the chosen lane with its one
+    group still to be drawn."""
 
-    backend = "main-global-one-sided.js"
+    files_shipped: tuple[str, ...]
+    chosen: bool
+    backend: str
 
     def components(self):
-        return self.spec.local_components
-
-
-class Chosen(RingGlobal):
-    """The chosen lane with its one group still to be drawn. A chosen clue's
-    far end may be no clue, so it ships the one-clue component beside the
-    two-clue one."""
-
-    backend = "main-chosen.js"
+        return self.files_shipped
 
     def drawn(self, board):
-        return []
-
-    def components(self):
-        rule = [*self.spec.components, *(self.spec.local_components or [])]
-        return [*dict.fromkeys(rule), REFUSE_SELECTION]
+        return [] if self.chosen else None
 
 
-class OneSidedChosen(Chosen):
-    """`Chosen`, where `OneSidedGlobal` is the global lane."""
-
-    backend = "main-chosen-one-sided.js"
-
-    def components(self):
-        return [*self.spec.local_components, REFUSE_SELECTION]
-
-
-def _lane(base, key, alone):
+def _lane(base, key, spec, alone):
     """The lane that ships the constraint `key`, `alone` on the ring or not."""
-    if key == "skyscraper" and not base.lines_are_one_to_n:
-        return OneSidedGlobal if alone else OneSidedChosen
-    return RingGlobal if alone else Chosen
+    one_clue = spec.local_components or ()
+    # Skyscrapers' pair component checks nothing on a line that is not 1 to its
+    # own length. There each clue gets the one-sided component instead, which
+    # assumes nothing about its line.
+    one_sided = key == "skyscraper" and not base.lines_are_one_to_n
+    if alone:
+        if not one_sided:
+            return RingGlobal(spec)
+        return CombinerLane(spec, tuple(one_clue), False, "main-global-one-sided.js")
+    # A selected clue's far end may be no clue, so the one-clue component ships
+    # beside the pair component.
+    rule = one_clue if one_sided else dict.fromkeys([*spec.components, *one_clue])
+    backend = "main-chosen-one-sided.js" if one_sided else "main-chosen.js"
+    return CombinerLane(spec, (*rule, REFUSE_SELECTION), True, backend)
 
 
 def ringed_puzzle(base, keys, house_gac):
@@ -69,10 +62,9 @@ def ringed_puzzle(base, keys, house_gac):
     clue cells for the outside-clue constraints `keys`, at least one. The name,
     the rules text and the rule of a base that is no sudoku are the caller's to
     add."""
-    # Every example has a build_size.py.
     specs = [example_module(key, "build_size").SPEC for key in keys]
     first, *others = [
-        _lane(base, key, alone=len(keys) == 1)(spec)
+        _lane(base, key, spec, alone=len(keys) == 1)
         for key, spec in zip(keys, specs, strict=True)
     ]
 

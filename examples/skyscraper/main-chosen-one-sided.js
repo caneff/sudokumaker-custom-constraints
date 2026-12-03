@@ -2,7 +2,7 @@
 //! own length: one drawn group holds the ring cells that are clues. Each reads
 //! its whole row or column inward.
 //!
-//! The two-clue component of main-chosen.js checks nothing on such a line, so
+//! The pair component of main-chosen.js checks nothing on such a line, so
 //! every clue gets the one-sided DP, which assumes nothing about its line.
 // #include ../_shared/chosen-lines.js
 

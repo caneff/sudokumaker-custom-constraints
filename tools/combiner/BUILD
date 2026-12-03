@@ -1,7 +1,8 @@
 # The constraint combiner. compose.py reads each plain-grid constraint's main
 # code, component and manifest by path, and ringed.py each outside-clue one's
-# build_size.py, main code and components, which no import shows; a new
-# constraint in fit.ON_SUDOKU adds its files here. An ISOFILL or fillomino base
+# build_size.py, main code and components, which no import shows. A new
+# constraint needs a row in catalog.CATALOG, its check in fit.ON_SUDOKU, a place
+# in fit.OUTSIDE or fit.ON_A_RING, and its files here. An ISOFILL or fillomino base
 # is read off its example's build_link.py, and ships main.js, or main-ringed.js
 # inside a clue ring.
 BASES = {"isofill": "IsofillComponent.js", "fillomino": "FillominoComponent.js"}
@@ -69,8 +70,8 @@ python_sources(
 )
 files(name="page", sources=["page.html"])
 
-# The rows the page lists and does not build: the test checks that each source
-# link names an example.
+# The rows no file above brings the manifest of: the test checks that each row's
+# source link names an example.
 suite(
     "combiner.test.py",
     needs=[

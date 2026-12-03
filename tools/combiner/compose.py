@@ -21,6 +21,7 @@ from example_module import EXAMPLES, example_module
 
 sys.path.insert(0, str(EXAMPLES / "_shared"))
 
+from board import box_regions
 from catalog import CATALOG
 from document import NO_RING_RULES_PREFIX, RULES_PREFIX
 from fit import (
@@ -42,10 +43,6 @@ from sm_document import code_constraint, puzzle_doc
 
 BY_KEY = {entry.key: entry for entry in CATALOG}
 HOUSE_GAC = "house-gac"
-# The constraints whose main code reads drawn groups. The others read the whole
-# grid and declare no input.
-DRAWN = {"greatest-line", "index-lines", "paired-diagonals", "up-to-n"}
-
 # The line of examples/isofill/main-ringed.js that takes the board's lowest
 # digit for the grid's.
 BOARD_LOWEST = "const LOWEST_DIGIT = helpers.digits.minDigit"
@@ -86,8 +83,10 @@ def _check_shape(request):
 def answer(request):
     """The answer to a build request, a dict of JSON values: `fit` (every
     constraint's fit for the base, and for the clue ring the outside-clue
-    constraints asked for put around it) and `box` (the [height, width] in use, null for none),
-    then `doc`, or `refusals`, one {name, reason} each. A base that cannot work
+    constraints asked for put around it) and `box` (the [height, width] in use,
+    null for none), then `refusals`, one {name, reason} each, or `doc` with
+    `ring` (is there a clue ring?) and `select` (the names of the constraints
+    whose clue cells the setter still has to select). A base that cannot work
     is refused by itself, with no fit to show. Raises BadRequest when `request`
     is not a build request."""
     _check_shape(request)
@@ -104,8 +103,16 @@ def answer(request):
         for key in keys
         if fit[key]["status"] == BLOCKED
     ]
-    built = {"refusals": refusals} if refusals else {"doc": build(base, keys)}
-    return {"fit": fit, "box": base.box, **built}
+    if refusals:
+        return {"fit": fit, "box": base.box, "refusals": refusals}
+    outside = [BY_KEY[key].name for key in keys if key in OUTSIDE]
+    return {
+        "fit": fit,
+        "box": base.box,
+        "doc": build(base, keys),
+        "ring": bool(outside),
+        "select": outside if len(outside) > 1 else [],
+    }
 
 
 def build(base, keys):
@@ -140,7 +147,10 @@ def _own_rule(base):
     in the title and its line of the rules text, each None for none, and its
     constraints."""
     if base.kind == SUDOKU:
-        boxes = [{"type": 1, "regions": _regions(base)}] if base.box else []
+        boxes = []
+        if base.box:
+            regions = box_regions(base.width, base.height, *base.box)
+            boxes = [{"type": 1, "regions": regions}]
         return None, NO_RING_RULES_PREFIX, [*boxes, grid_backend_constraint()]
     if base.kind == NO_RULE:
         return None, None, []
@@ -193,26 +203,18 @@ def _plain_puzzle(base, constraints):
     }
 
 
-def _regions(base):
-    """Each cell's box, row by row, the boxes numbered the same way."""
-    box_height, box_width = base.box
-    return [
-        r // box_height * (base.width // box_width) + c // box_width
-        for r in range(base.height)
-        for c in range(base.width)
-    ]
-
-
 def _constraint(key):
-    """The constraint `key` ships on its own example's board, with no groups."""
+    """The constraint `key` ships on its own example's board, with no groups:
+    an empty list for main code that reads drawn ones, no input for the rest."""
     directory = EXAMPLES / key
     manifest = load_manifest(directory)
     component = manifest.timed_component
     home = EXAMPLES / "_shared" if manifest.shared_component else directory
+    main = minify_file(directory / "main.js")
     return code_constraint(
         manifest.constraint_name or BY_KEY[key].name,
-        minify_file(directory / "main.js"),
+        main,
         [(component, minify_file(home / f"{component}.js"))],
-        groups=[] if key in DRAWN else None,
+        groups=[] if "input.groups" in main else None,
         named=True,
     )

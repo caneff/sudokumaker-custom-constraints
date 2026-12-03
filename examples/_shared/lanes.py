@@ -25,7 +25,15 @@ from dataclasses import dataclass
 from pathlib import PurePath
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
-from board import Geometry, Spec, load_board, make_lines, ring_name, save_board
+from board import (
+    Geometry,
+    Spec,
+    box_regions,
+    load_board,
+    make_lines,
+    ring_name,
+    save_board,
+)
 from carve import generate
 from component_scan import describe_mismatch, mismatch
 from document import (
@@ -58,9 +66,10 @@ def named_files(spec, tag):
 
 @dataclass(frozen=True)
 class Lane:
-    """One kind of board a Spec builds. Three exist -- `RingGlobal`,
-    `RingLocal` and `no_ring.NoRing` -- and `lane_kinds` says which ones a
-    Spec builds. A lane refuses a Spec that is not its kind, so a combination
+    """One kind of board a Spec builds. Three ship an example's boards --
+    `RingGlobal`, `RingLocal` and `no_ring.NoRing` -- and `lane_kinds` says
+    which ones a Spec builds. The constraint combiner's own lane
+    (tools/combiner/ringed.py) is a `RingGlobal` that only builds documents. A lane refuses a Spec that is not its kind, so a combination
     with no meaning (a no-ring board that draws no groups) cannot be built.
 
     A lane owns everything that differs between kinds of board: its document
@@ -311,9 +320,9 @@ class _RingLane(Lane):
             )
 
         regions = [-1] * (W * H)
-        for r in range(rows):
-            for c in range(n):
-                regions[idx(r + 1, c + 1)] = (r // bh) * (n // bw) + (c // bw)
+        boxes = box_regions(n, rows, bh, bw)
+        for cell, box in zip(interior, boxes, strict=True):
+            regions[cell] = box
 
         # The frame's own backends (their rules live in the files' own
         # headers); every ring board carries frame-corners, and frame-rowcol
