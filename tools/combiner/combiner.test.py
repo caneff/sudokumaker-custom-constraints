@@ -13,6 +13,7 @@
 # Not covered: the page in a browser and the live app (hand-run).
 
 import copy
+import itertools
 import json
 import pathlib
 import sys
@@ -63,6 +64,20 @@ OUTSIDE = {
         ["HitCountsPairComponent", "SideSumComponent", "SideHitMatchingComponent"],
     ),
 }
+# What each registers when it reads only the ring cells the setter selects.
+CHOSEN = {
+    "skyscraper": ["SkyscraperPairComponent", "SkyscraperOneSidedComponent"],
+    "numbered-rooms": ["NumberedRoomsComponent"],
+    "outside-sudoku": ["OutsideSudokuComponent"],
+    "running-start": ["RunningStartComponent", "RunningStartPairComponent"],
+    "hit-counts": [
+        "HitCountsPairComponent",
+        "SideSumComponent",
+        "SideHitMatchingComponent",
+        "HitCountsComponent",
+    ],
+}
+CHOSEN = {key: [*names, "RefuseSelectionComponent"] for key, names in CHOSEN.items()}
 FRAME = ["Frame Rows and Columns", "Frame Corners"]
 
 # Every 5 has a 1 above it or a 9 below it.
@@ -109,6 +124,15 @@ def customs(doc):
     }
 
 
+def ships_what_it_registers(constraint, components, where):
+    """It carries exactly `components`, and its code registers each of them."""
+    definition = constraint["definition"]
+    shipped = [c["name"] for c in definition["components"]]
+    assert sorted(shipped) == sorted(components), f"{where} ships {shipped}"
+    problems = describe_mismatch(*mismatch(shipped, definition["backend"]["code"]))
+    assert not problems, f"{where}: {problems}"
+
+
 def regions(doc):
     found = [c["regions"] for c in doc["puzzle"]["constraints"] if c["type"] == 1]
     assert len(found) <= 1, "more than one regions constraint"
@@ -128,11 +152,7 @@ def a_stack_of_all_five_is_built(url):
     found = customs(doc)
     assert set(found) == {*COMPONENTS, "Grid Rows and Columns"}, sorted(found)
     for name, want in COMPONENTS.items():
-        definition = found[name]["definition"]
-        shipped = [c["name"] for c in definition["components"]]
-        assert shipped == want, f"{name} ships {shipped}"
-        problems = describe_mismatch(*mismatch(shipped, definition["backend"]["code"]))
-        assert not problems, f"{name}: {problems}"
+        ships_what_it_registers(found[name], want, name)
     for name in ("Greatest Line", "Index Lines", "Paired Diagonal Clues", "Up to N"):
         assert found[name]["input"] == {"groups": []}, (
             f"{name} is not an empty template"
@@ -225,11 +245,7 @@ def an_outside_clue_constraint_puts_a_ring_round_the_grid(url):
         assert {boxes[c] for c in set(range(121)) - set(inner)} == {-1}, key
         found = customs(doc)
         assert set(found) == {name, *FRAME, "House GAC"}, f"{key}: {sorted(found)}"
-        definition = found[name]["definition"]
-        shipped = [c["name"] for c in definition["components"]]
-        assert shipped == components, f"{key} ships {shipped}"
-        problems = describe_mismatch(*mismatch(shipped, definition["backend"]["code"]))
-        assert not problems, f"{key}: {problems}"
+        ships_what_it_registers(found[name], components, key)
         assert found[name]["input"] == {}, f"{key}: every ring cell is a clue"
         drawn = [c["name"] for c in puzzle["constraints"] if c["type"] == 2000]
         assert drawn[-1] == "Grid Outer Border", f"{key}: the ring is not drawn"
@@ -256,11 +272,7 @@ def a_ring_goes_round_a_board_that_is_not_square(url):
         assert [boxes[c] for c in ring(4, 6)] == [
             int(d) for d in "0011" * 3 + "2233" * 3
         ], key
-        definition = customs(doc)[OUTSIDE[key][0]]["definition"]
-        shipped = [c["name"] for c in definition["components"]]
-        assert shipped == components, f"{key} ships {shipped}"
-        problems = describe_mismatch(*mismatch(shipped, definition["backend"]["code"]))
-        assert not problems, f"{key}: {problems}"
+        ships_what_it_registers(customs(doc)[OUTSIDE[key][0]], components, key)
     doc = built(url, width=7, height=7, max_digit=7, addons=["skyscraper"])["doc"]
     assert regions(doc) is None, "a base with no boxes has regions"
     # Square, with a digit more than a line has cells.
@@ -342,18 +354,51 @@ def an_outside_clue_constraint_is_refused_where_it_cannot_work(url):
     built(url, addons=["outside-sudoku"], min_digit=2, max_digit=10)
 
 
-def a_board_has_one_outside_clue_constraint_at_most(url):
-    keys = list(OUTSIDE)
-    for i, first in enumerate(keys):
-        for second in keys[i + 1 :]:
-            got = refused(url, addons=[first, second])
-            assert len(got) == 1, f"{first} and {second}: {got}"
-            (reason,) = got.values()
-            assert "every ring cell" in reason, got
-    fit = built(url, addons=["running-start"])["fit"]
-    assert fit["running-start"]["status"] == "allowed"
-    for key in set(OUTSIDE) - {"running-start"}:
-        assert "Running Start" in fit[key]["reason"], f"{key}: {fit[key]}"
+def outside_clue_constraints_share_a_ring(url):
+    """Two or more on one board: each is there to be told which ring cells are
+    its clues, and has none yet. One alone reads every ring cell."""
+    pairs = [list(pair) for pair in itertools.permutations(OUTSIDE, 2)]
+    for keys in [*pairs, list(OUTSIDE)]:
+        doc = built(url, addons=keys, house_gac=True)["doc"]
+        puzzle = doc["puzzle"]
+        assert (puzzle["width"], puzzle["height"]) == (11, 11), keys
+        assert puzzle["cells"] == [{}] * 121, f"{keys}: a template holds no digit"
+        found = customs(doc)
+        names = [OUTSIDE[key][0] for key in keys]
+        assert set(found) == {*names, *FRAME, "House GAC"}, f"{keys}: {sorted(found)}"
+        assert len(puzzle["comment"].split("\n")) == 1 + len(keys), keys
+        for key, name in zip(keys, names, strict=True):
+            assert found[name]["input"] == {"groups": []}, f"{keys}: {name}"
+            ships_what_it_registers(found[name], CHOSEN[key], f"{keys}: {name}")
+        # Hit Counts brings its 0 and the cage that keeps it out of the grid,
+        # wherever it stands in the list.
+        cages = [c["cages"][0]["value"] for c in puzzle["constraints"] if "cages" in c]
+        want = (0, ["00"]) if "hit-counts" in keys else (1, [])
+        assert (puzzle["minDigit"], cages) == want, keys
+    for changes in ({"width": 4, "height": 6, "max_digit": 6}, {"max_digit": 10}):
+        doc = built(url, addons=["skyscraper", "running-start"], **changes)["doc"]
+        ships_what_it_registers(
+            customs(doc)["Skyscrapers"],
+            ["SkyscraperOneSidedComponent", "RefuseSelectionComponent"],
+            f"Skyscrapers on {changes}",
+        )
+
+
+def the_fit_says_which_constraints_share_a_ring(url):
+    """Beside another outside-clue constraint, the row says that the setter
+    picks its clue cells. Alone on the ring, or with no ring, it says nothing."""
+
+    def notes(*addons):
+        fit = built(url, addons=list(addons))["fit"]
+        assert all(fit[key]["status"] == "allowed" for key in OUTSIDE), fit
+        return {key for key in OUTSIDE if "cells you select" in fit[key]["reason"]}
+
+    assert notes() == notes("greatest-line") == set()
+    assert notes("running-start") == set(OUTSIDE) - {"running-start"}
+    assert notes("running-start", "hit-counts") == set(OUTSIDE)
+    # What the base rules out stays out, with its own reason.
+    got = refused(url, addons=["skyscraper", "outside-sudoku"], width=7, height=7)
+    assert set(got) == {"Outside Sudoku"} and "no boxes" in got["Outside Sudoku"], got
 
 
 def the_fit_says_which_constraints_share_a_ringed_board(url):
@@ -556,6 +601,57 @@ def the_app_accepts_a_solution_inside_its_clues(url, solver):
                 )
 
 
+def the_app_accepts_two_rules_on_one_ring(url, solver):
+    """Two outside-clue rules, every ordered pair of them, each on its own half
+    of the ring and true there. Neither may read the other's clues, and one
+    wrong clue on any side is refused by the rule that owns it."""
+    for grid, (width, height), base, sides in (
+        (GRID_9, (9, 9), {"house_gac": True}, CLUES_9),
+        (GRID_4X6, (4, 6), {"width": 4, "height": 6, "max_digit": 6}, CLUES_4X6),
+    ):
+        across, half = width + 2, (height // 2, width // 2)
+        left = [r * across for r in range(1, height + 1)]
+        right = [cell + across - 1 for cell in left]
+        top = list(range(1, width + 1))
+        bottom = [(height + 1) * across + c for c in top]
+        # The first rule has both ends of the upper rows and the second both
+        # ends of the right-hand columns; every other line has one of each.
+        # Each has one whole side.
+        firsts = [*left, *right[: half[0]], *top[: half[1]]]
+        seconds = [*right[half[0] :], *top[half[1] :], *bottom]
+        for first, second in itertools.permutations(sides, 2):
+            (a, a_false), (b, b_false) = sides[first], sides[second]
+            clues = (
+                a[0],
+                a[1][: half[0]] + b[1][half[0] :],
+                a[2][: half[1]] + b[2][half[1] :],
+                b[3],
+            )
+            false = a_false[0] + b_false[1:]
+            doc = built(url, addons=[first, second], **base)["doc"]
+            for key, cells in ((first, firsts), (second, seconds)):
+                groups = customs(doc)[OUTSIDE[key][0]]["input"]["groups"]
+                groups.append({"cells": cells, "value": ""})
+            case = f"{first} and {second} on {width}x{height}"
+            assert accepts(solver, ringed(doc, grid, clues)), (
+                f"{case}: the true clues {clues} are refused"
+            )
+            for side in range(4):
+                wrong = list(clues)
+                wrong[side] = clues[side][:-1] + false[side]
+                assert not accepts(solver, ringed(doc, grid, wrong)), (
+                    f"{case}: {wrong} is accepted"
+                )
+            # A cell of the grid is no clue cell: the app stops the board.
+            for key in (first, second):
+                stray = copy.deepcopy(doc)
+                group = customs(stray)[OUTSIDE[key][0]]["input"]["groups"][0]
+                group["cells"].append(across + 1)
+                assert not accepts(solver, ringed(stray, grid, clues)), (
+                    f"{case}: {key} takes a cell of the grid as a clue"
+                )
+
+
 def the_app_accepts_drawn_constraints_on_a_ringed_board(url, solver):
     """The plain-grid constraints the fit lets onto a ringed board, beside the
     rule whose clues are in the ring."""
@@ -605,7 +701,8 @@ def main():
         hit_counts_keeps_0_out_of_the_grid,
         what_does_not_fit_is_refused_by_name,
         an_outside_clue_constraint_is_refused_where_it_cannot_work,
-        a_board_has_one_outside_clue_constraint_at_most,
+        outside_clue_constraints_share_a_ring,
+        the_fit_says_which_constraints_share_a_ring,
         the_fit_says_which_constraints_share_a_ringed_board,
         a_base_that_cannot_work_is_refused,
         a_body_that_is_no_build_request_is_an_error,
@@ -616,6 +713,7 @@ def main():
     the_app_accepts_a_known_solution(url, solver)
     the_app_reads_the_rows_columns_and_boxes(url, solver)
     the_app_accepts_a_solution_inside_its_clues(url, solver)
+    the_app_accepts_two_rules_on_one_ring(url, solver)
     the_app_accepts_drawn_constraints_on_a_ringed_board(url, solver)
     solver.close()
     server.shutdown()

@@ -137,12 +137,16 @@ function showTemplate ({ doc, box, refusals = [] }) {
   const customs = p.constraints.filter(c => c.definition).map(c => c.definition.name)
   // The doc's size counts the ring of clue cells; the base's does not.
   const ring = customs.includes('Frame Corners') ? 1 : 0
+  // Only the lane that reads selected ring cells carries this component.
+  const selects = p.constraints.filter(c => c.definition?.components.some(k => k.name === 'RefuseSelectionComponent'))
+    .map(c => c.definition.name)
   const cages = p.constraints.filter(c => c.cages).map(c => c.name)
   $('template').replaceChildren(
     el('p', {}, el('strong', {}, p.name)),
     el('ul', {},
       el('li', {}, `${p.width - 2 * ring} wide, ${p.height - 2 * ring} tall, digits ${p.minDigit}-${p.maxDigit}`),
       ...(ring ? [el('li', {}, 'One ring of clue cells around the grid')] : []),
+      ...(selects.length ? [el('li', {}, `To do in SudokuMaker: select the clue cells of ${selects.join(' and ')}, one group each`)] : []),
       el('li', {}, box ? `Boxes ${box[1]} wide, ${box[0]} tall` : 'No boxes: draw your own regions in SudokuMaker'),
       ...[...customs, ...cages].map(name => el('li', {}, name))),
     el('p', { id: 'rules' }, p.comment))

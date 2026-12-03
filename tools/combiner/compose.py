@@ -3,7 +3,7 @@
 # shared builders' (examples/_shared/), and each constraint's code is read from
 # its example's directory, so a built board carries what the tree holds now.
 #
-# An outside-clue constraint puts a ring of clue cells around the base
+# Any outside-clue constraint puts one ring of clue cells around the base
 # (ringed.py); the base's width and height are the grid's, without the ring.
 #
 # The document is a "custom" one at every size: the live editor opens a
@@ -65,8 +65,8 @@ def _check_shape(request):
 
 def answer(request):
     """The answer to a build request, a dict of JSON values: `fit` (every
-    constraint's fit for the base, and for the ring of the first outside-clue
-    constraint asked for) and `box` (the [height, width] in use, null for none),
+    constraint's fit for the base, and for the clue ring the outside-clue
+    constraints asked for put around it) and `box` (the [height, width] in use, null for none),
     then `doc`, or `refusals`, one {name, reason} each. A base that cannot work
     is refused by itself, with no fit to show. Raises BadRequest when `request`
     is not a build request."""
@@ -78,8 +78,7 @@ def answer(request):
         base = sudoku_base(*(request[key] for key in INTS), request["box"])
     except BaseError as e:
         return {"refusals": [{"name": "Base", "reason": str(e)}]}
-    outside = next((key for key in request["addons"] if key in OUTSIDE), None)
-    fit = fits(base, BY_KEY.get(outside))
+    fit = fits(base, OUTSIDE.intersection(request["addons"]))
     keys = [*request["addons"], *([HOUSE_GAC] if request["house_gac"] else [])]
     refusals = [
         {"name": BY_KEY[key].name, "reason": fit[key]["reason"]}
@@ -93,11 +92,11 @@ def answer(request):
 def build(base, keys):
     """The empty template of `base` carrying the constraints `keys`."""
     rules = [entry for entry in map(BY_KEY.get, keys) if entry.key != HOUSE_GAC]
-    outside = next((key for key in keys if key in OUTSIDE), None)
+    outside = [key for key in keys if key in OUTSIDE]
     if outside:
         puzzle = ringed_puzzle(base, outside, HOUSE_GAC in keys)
         # House GAC's version for a ringed board came with the ring.
-        rest = [key for key in keys if key not in (outside, HOUSE_GAC)]
+        rest = [key for key in keys if key not in (*outside, HOUSE_GAC)]
         puzzle["constraints"] += map(_constraint, rest)
         prefix = RULES_PREFIX
     else:
