@@ -18,7 +18,9 @@ class Board:
 class Entry:
     """One row of the table. `key` is the example's directory name. `timing`
     are the boards it is timed and tested on; `templates` are fixed empty
-    boards opened as they are, for a constraint the combiner does not build."""
+    boards opened as they are, for a constraint the combiner does not build.
+    `ties` follows `rule` on a base whose lines can repeat a digit: how the
+    component reads two equal ones (its ALLOW_TIES)."""
 
     key: str
     name: str
@@ -27,6 +29,7 @@ class Entry:
     digits: str
     timing: tuple[Board, ...]
     templates: tuple[Board, ...] = ()
+    ties: str = ""
 
 
 CATALOG = (
@@ -90,7 +93,7 @@ CATALOG = (
         key="numbered-rooms",
         name="Numbered Rooms",
         rule="Read a row or column inward from an outside clue. The first cell's digit, k, says where to look: the kth cell holds the clue's digit. Blank clues are part of the solve.",
-        sizes="any square",
+        sizes="any; square on a sudoku base",
         digits="0-29",
         timing=(
             Board("4x4", "PHgjMqGgqC"),
@@ -113,6 +116,7 @@ CATALOG = (
             Board("10x10", "RDRpn79MJH"),
             Board("6x6 drawn paths", "RzQWnKgz88"),
         ),
+        ties="A building as tall as the tallest before it is hidden.",
     ),
     Entry(
         key="outside-sudoku",
@@ -141,6 +145,7 @@ CATALOG = (
                 "9x9 drawn paths", "QjKgjdkcjm", "SudokuMaker's solver takes about 20 s"
             ),
         ),
+        ties="A digit equal to the one before it ends the run.",
     ),
     Entry(
         key="hit-counts",

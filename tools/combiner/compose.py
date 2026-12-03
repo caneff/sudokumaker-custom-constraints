@@ -10,11 +10,10 @@
 # "sudoku" document as 9x9 whatever its width says
 # (docs/research/368-up-to-n-setup-throw.md), so the rows and columns ship as
 # grid-rowcol.js, as on every no-ring board.
-
 #
 # Every base but a sudoku is a bare board (examples/_shared/bareboard.py): no
 # boxes, and no row or column is a house. ISOFILL and fillomino put their
-# example's rule on it.
+# example's rule on it, over the grid alone when a clue ring goes round it.
 
 import sys
 
@@ -26,6 +25,7 @@ from catalog import CATALOG
 from document import NO_RING_RULES_PREFIX, RULES_PREFIX
 from fit import (
     BLOCKED,
+    ISOFILL,
     KINDS,
     NO_RULE,
     OUTSIDE,
@@ -45,6 +45,10 @@ HOUSE_GAC = "house-gac"
 # The constraints whose main code reads drawn groups. The others read the whole
 # grid and declare no input.
 DRAWN = {"greatest-line", "index-lines", "paired-diagonals", "up-to-n"}
+
+# The line of examples/isofill/main-ringed.js that takes the board's lowest
+# digit for the grid's.
+BOARD_LOWEST = "const LOWEST_DIGIT = helpers.digits.minDigit"
 
 INTS = ("width", "height", "min_digit", "max_digit")
 FIELDS = {"base", *INTS, "box", "addons", "house_gac"}
@@ -110,19 +114,25 @@ def build(base, keys):
     outside = [key for key in keys if key in OUTSIDE]
     if outside:
         puzzle = ringed_puzzle(base, outside, HOUSE_GAC in keys)
+        own_name, opening, own = _own_rule_in_a_ring(base)
         # House GAC's version for a ringed board came with the ring.
         rest = [key for key in keys if key not in (*outside, HOUSE_GAC)]
-        puzzle["constraints"] += map(_constraint, rest)
-        own_name, opening = None, RULES_PREFIX
+        puzzle["constraints"] += [*own, *map(_constraint, rest)]
     else:
         own_name, opening, own = _own_rule(base)
         puzzle = _plain_puzzle(base, [*own, *map(_constraint, keys)])
     names = [own_name, *(entry.name for entry in rules)]
-    lines = [opening, *(f"{entry.name}: {entry.rule}" for entry in rules)]
+    lines = [opening, *(_rule_line(entry, base) for entry in rules)]
     unnamed = "Sudoku" if base.kind == SUDOKU else "No base rule"
     puzzle["name"] = " + ".join(filter(None, names)) or unnamed
     puzzle["comment"] = "\n".join(filter(None, lines))
     return puzzle_doc(puzzle, sudokupad_export=True)
+
+
+def _rule_line(entry, base):
+    """The constraint's line of the rules text."""
+    ties = f" {entry.ties}" if entry.ties and base.kind != SUDOKU else ""
+    return f"{entry.name}: {entry.rule}{ties}"
 
 
 def _own_rule(base):
@@ -134,9 +144,35 @@ def _own_rule(base):
         return None, NO_RING_RULES_PREFIX, [*boxes, grid_backend_constraint()]
     if base.kind == NO_RULE:
         return None, None, []
+    board, text = _bare_board(base)
+    return board.name, text, [board.constraint()]
+
+
+def _own_rule_in_a_ring(base):
+    """`_own_rule` for the base's grid inside a ring of clue cells. The ring
+    itself brings a sudoku's houses."""
+    if base.kind == SUDOKU:
+        return None, RULES_PREFIX, []
+    if base.kind == NO_RULE:
+        return None, None, []
+    board, text = _bare_board(base)
+    constraint = board.constraint(backend="main-ringed.js")
+    if base.kind == ISOFILL:
+        # Its regions are counted off the grid's digits, and the board's range
+        # may hold a 0 for the clues alone.
+        backend = constraint["definition"]["backend"]
+        assert backend["code"].count(BOARD_LOWEST) == 1, "main-ringed.js has moved on"
+        backend["code"] = backend["code"].replace(
+            BOARD_LOWEST, f"const LOWEST_DIGIT = {base.min_digit}"
+        )
+    return board.name, f"{text} This covers the inner grid only.", [constraint]
+
+
+def _bare_board(base):
+    """The example board of an ISOFILL or fillomino base, and its rules text."""
     board = example_module(base.kind, "build_link").BOARD
     text = board.rules_text(base.width, base.height, base.min_digit, base.max_digit)
-    return board.name, text, [board.constraint()]
+    return board, text
 
 
 def _plain_puzzle(base, constraints):

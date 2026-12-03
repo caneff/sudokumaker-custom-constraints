@@ -1,5 +1,5 @@
 // The whole-grid mains (isofill, fillomino) hand their component a plain
-// integer for every cell id.
+// integer for every cell id, on a bare board and inside a ring of clue cells.
 //
 //   node examples/_shared/whole-grid-backends.test.mjs
 //
@@ -38,5 +38,20 @@ for (const [name, ctor] of [['isofill', 'IsofillComponent'], ['fillomino', 'Fill
     assert.deepStrictEqual(cells, Array.from({ length: side * side }, (_, i) => i),
       `${where}: cells are not the row-major ids`)
   }
+}
+
+// main-ringed.js: the same component over the grid inside a ring of clue cells,
+// on a board that is not square. ISOFILL's also names the grid's lowest digit.
+for (const [name, ctor, ...rest] of [['isofill', 'IsofillComponent', 0], ['fillomino', 'FillominoComponent']]) {
+  const [W, H] = [8, 6]
+  const board = mockBoard({ width: W, height: H })
+  const puzzle = {
+    ...board,
+    getCellAt: (col, row) => new Number(board.getCellAt(col, row)) // eslint-disable-line no-new-wrappers -- as above
+  }
+  runBackend(assembleSource(join(EXAMPLES, name, 'main-ringed.js')), { puzzle, helpers: { digits: { minDigit: 0, maxDigit: 9 } } })
+  const grid = Array.from({ length: 24 }, (_, i) => (Math.floor(i / 6) + 1) * W + (i % 6) + 1)
+  assert.deepStrictEqual(puzzle.registered.map(c => [c.ctor, ...c.args.slice(1)]), [[ctor, grid, 6, 4, ...rest]],
+    `${name}: main-ringed.js must hand its one component the 6x4 grid inside the ring, row by row, as plain ids`)
 }
 console.log('whole-grid backends: ok')

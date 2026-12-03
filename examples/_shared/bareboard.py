@@ -42,13 +42,14 @@ class BareBoard:
         count = hi - lo + 1
         return self.rule.format(lo=lo, hi=hi, count=count, size=width * height // count)
 
-    def constraint(self, component_path=None, keep_comments=False):
+    def constraint(self, component_path=None, keep_comments=False, backend="main.js"):
         """The one constraint that is the board's rule, with `component_path`'s
-        code, or the example's own component."""
+        code, or the example's own component. `backend` is main-ringed.js for
+        the grid inside a ring of clue cells."""
         path = component_path or self.dir / f"{self.component}.js"
         return code_constraint(
             self.name,
-            minify_file(self.dir / "main.js", keep_comments),
+            minify_file(self.dir / backend, keep_comments),
             [(self.component, minify_file(pathlib.Path(path), keep_comments))],
             named=True,
         )

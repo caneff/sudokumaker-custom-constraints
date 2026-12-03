@@ -5,7 +5,7 @@ of `k` cells holds the digit `k`; two distinct regions of the same size may not
 touch orthogonally. No houses, no rows, no boxes — fillomino is not sudoku, so
 this example's rules text carries no sudoku sentence, and the shared layout
 checker exempts it (`rules_prefix = "none"` in `example.toml`). It is also a
-whole-grid constraint with no drawn groups, so it ships `main.js` alone and no
+whole-grid constraint with no drawn groups, so its links ship `main.js` alone and no
 local board (`lanes = "single"`).
 
 Spec #303, on map #277. Tickets #305 (the example scaffold and **rung 1**),
@@ -366,6 +366,9 @@ Make a custom board (any width and height) with digits 1 through the cap. Add a
 custom **global** constraint — no group input — and paste `main.js` as the
 main code. Add one component segment named `FillominoComponent` with the
 component file's contents. Enter the givens.
+
+For a fillomino inside a ring of clue cells, paste `main-ringed.js` instead. No
+link here ships it; the combiner (`tools/combiner/`) does.
 
 ## Generator
 

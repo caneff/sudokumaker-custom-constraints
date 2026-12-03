@@ -162,15 +162,17 @@ for file in [
 # (`git ls-files`) ask git for the tracked files, and //:tree holds no .git.
 # Both are on tests/sandbox-exceptions.txt.
 
-# The whole-grid mains: the two backends each assembles, read by path.
-for file in ["whole-grid-backends.test.mjs", "whole-grid-mains.test.mjs"]:
-    suite(
-        file,
-        needs=[
-            "examples/isofill/main.js:js",
-            "examples/fillomino/main.js:js",
-        ],
-    )
+# The whole-grid mains: the backends each assembles, read by path.
+WHOLE_GRID = ["examples/isofill/main.js:js", "examples/fillomino/main.js:js"]
+suite("whole-grid-mains.test.mjs", needs=WHOLE_GRID)
+suite(
+    "whole-grid-backends.test.mjs",
+    needs=[
+        *WHOLE_GRID,
+        "examples/isofill/main-ringed.js:js",
+        "examples/fillomino/main-ringed.js:js",
+    ],
+)
 
 # The chosen-lane backends: each outside-clue example's main-chosen.js beside
 # the main-global.js it is compared with, read by path.

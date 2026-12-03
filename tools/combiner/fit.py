@@ -170,6 +170,19 @@ def _numbered_rooms(base):
     return None
 
 
+def _first_cell_positions(base):
+    """What Numbered Rooms needs off sudoku: a corner cell starts a row and a
+    column, so its digit is a position in both. Digits may repeat, so one digit
+    that low is enough."""
+    side = min(base.width, base.height)
+    if base.min_digit > side:
+        return (
+            f"the first cell of each line is a position, from 1 to {side} in the "
+            f"shortest, and the board's digits start at {base.min_digit}"
+        )
+    return None
+
+
 def _outside_sudoku(base):
     if base.box is None:
         return (
@@ -238,11 +251,16 @@ OFF_SUDOKU = {
     "up-to-n": _always,
     "dutch-flatmates": _square_only,
     "house-gac": _no_houses,
+    "numbered-rooms": _first_cell_positions,
+    "skyscraper": _counts_from_1,
     "outside-sudoku": _outside_sudoku,
+    "running-start": _counts_from_1,
+    "hit-counts": _hit_counts,
 }
 # The constraints some shipped puzzle here has on a base that is no sudoku
-# (examples/fillomino-paired-diagonals). Any other that fits one is untested.
-TESTED_OFF_SUDOKU = {(FILLOMINO, "paired-diagonals")}
+# (examples/fillomino-paired-diagonals, examples/isofill-skyscraper). Any other
+# that fits one is untested.
+TESTED_OFF_SUDOKU = {(FILLOMINO, "paired-diagonals"), (ISOFILL, "skyscraper")}
 # May a constraint that fits the base also share a board with a clue ring? The
 # reason it may not, or None. It follows from where the constraint takes its
 # cells: one that reads whole lines of the board, or every cell, takes the ring
@@ -278,8 +296,8 @@ IS_A_BASE = "is a base, not a constraint to add: pick it as the base type"
 def fits(base, outside=frozenset()):
     """Every catalog entry's fit for `base`: {key: {status, reason}}. `outside`
     holds the keys of the outside-clue constraints on the board, none for a
-    board with no clue ring. An allowed entry's reason is empty, or says what
-    sharing the ring asks of the setter."""
+    board with no clue ring. The reason of an entry that fits says what sharing
+    the ring asks of the setter, if anything, after why it is untested."""
     checks = ON_SUDOKU if base.kind == SUDOKU else OFF_SUDOKU
 
     def fit(entry):
@@ -299,7 +317,8 @@ def fits(base, outside=frozenset()):
         if blocked:
             return {"status": BLOCKED, "reason": blocked}
         if base.kind != SUDOKU and (base.kind, entry.key) not in TESTED_OFF_SUDOKU:
-            reason = f"no puzzle here has it on {KINDS[base.kind]}"
+            why = f"no puzzle here has it on {KINDS[base.kind]}"
+            reason = "; ".join(filter(None, [why, note]))
             return {"status": UNTESTED, "reason": reason}
         return {"status": ALLOWED, "reason": note}
 
