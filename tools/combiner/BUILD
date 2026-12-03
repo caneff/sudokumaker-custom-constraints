@@ -1,7 +1,9 @@
 # The constraint combiner. compose.py reads each plain-grid constraint's main
 # code, component and manifest by path, and ringed.py each outside-clue one's
 # build_size.py, main code and components, which no import shows; a new
-# constraint in fit.SUDOKU adds its files here.
+# constraint in fit.ON_SUDOKU adds its files here. An ISOFILL or fillomino base
+# is read off its example's build_link.py.
+BASES = {"isofill": "IsofillComponent.js", "fillomino": "FillominoComponent.js"}
 ADDONS = {
     "greatest-line": "GreatestLineComponent.js",
     "index-lines": "IndexLinesComponent.js",
@@ -39,6 +41,10 @@ python_sources(
                 *(f"examples/{name}/{js}:js" for name, js in ADDONS.items() if js),
                 "examples/_shared/PairedDiagonalComponent.js:js",
                 "examples/_shared/HouseGacComponent.js:js",
+                *(f"examples/{name}/build_link.py:py" for name in BASES),
+                *(f"examples/{name}/main.js:js" for name in BASES),
+                *(f"examples/{name}/example.toml:data" for name in BASES),
+                *(f"examples/{name}/{js}:js" for name, js in BASES.items()),
                 # `// #include ../_shared/paired-diagonal-main.js`.
                 "examples/_shared/paired-diagonal-main.js:js",
             ]
@@ -68,9 +74,7 @@ suite(
     needs=[
         f"examples/{name}/example.toml:data"
         for name in [
-            "fillomino",
             "hit-counts",
-            "isofill",
             "numbered-rooms",
             "outside-sudoku",
             "running-start",

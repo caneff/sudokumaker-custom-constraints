@@ -37,6 +37,22 @@ class BareBoard:
     rule: str
     digit_range: Callable
 
+    def rules_text(self, width, height, lo, hi):
+        """The rules text of a `width` x `height` board of the digits lo-hi."""
+        count = hi - lo + 1
+        return self.rule.format(lo=lo, hi=hi, count=count, size=width * height // count)
+
+    def constraint(self, component_path=None, keep_comments=False):
+        """The one constraint that is the board's rule, with `component_path`'s
+        code, or the example's own component."""
+        path = component_path or self.dir / f"{self.component}.js"
+        return code_constraint(
+            self.name,
+            minify_file(self.dir / "main.js", keep_comments),
+            [(self.component, minify_file(pathlib.Path(path), keep_comments))],
+            named=True,
+        )
+
     def build(self, component_path, puzzle_path, keep_comments=False):
         """Build the board in `puzzle_path` with `component_path`'s code.
         `keep_comments` builds the annotated twin: the embedded code keeps its
@@ -47,7 +63,6 @@ class BareBoard:
         n = width = len(spec["grid"][0])
         lo, hi, fields = self.digit_range(spec, n)
         assert 0 <= lo <= hi <= MAX_DIGIT, f"digits {lo}-{hi} go past {MAX_DIGIT}"
-        count = hi - lo + 1
         # a cell holds a value only when it is a clue: a non-given value ships
         # as an entered digit and the recipient opens a solved board
         cells = [
@@ -63,28 +78,14 @@ class BareBoard:
                 "width": width,
                 "height": height,
                 **fields,
-                "comment": self.rule.format(
-                    lo=lo, hi=hi, count=count, size=width * height // count
-                ),
+                "comment": self.rules_text(width, height, lo, hi),
                 "cells": cells,
                 "constraints": [
                     # the built-in "Given digits" constraint every frame
                     # carries; without it the app lists no givens (found live,
                     # 2026-08-27)
                     {"type": 0},
-                    code_constraint(
-                        self.name,
-                        minify_file(self.dir / "main.js", keep_comments),
-                        [
-                            (
-                                self.component,
-                                minify_file(
-                                    pathlib.Path(component_path), keep_comments
-                                ),
-                            )
-                        ],
-                        named=True,
-                    ),
+                    self.constraint(component_path, keep_comments),
                 ],
             },
         )
