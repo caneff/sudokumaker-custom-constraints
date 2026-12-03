@@ -36,7 +36,7 @@
   ul { margin: .2rem 0 .6rem; padding-left: 1.1rem; }
   .refusal { color: var(--bad); }
   #rules { white-space: pre-line; font-size: .85rem; color: var(--muted); }
-  #open { flex: none; margin-top: .6rem; width: 100%; padding: .55rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 700 1rem system-ui, sans-serif; cursor: pointer; }
+  #open { flex: none; margin-bottom: .6rem; width: 100%; padding: .55rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 700 1rem system-ui, sans-serif; cursor: pointer; }
   #open:disabled { background: #bdb6d6; cursor: not-allowed; }
 </style>
 </head>
@@ -71,8 +71,8 @@
   </main>
   <aside class="panel">
     <h2>Your template</h2>
-    <div id="template" aria-live="polite"></div>
     <button id="open" type="button" disabled>Open in SudokuMaker</button>
+    <div id="template" aria-live="polite"></div>
   </aside>
 </div>
 <script>
