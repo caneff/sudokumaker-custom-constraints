@@ -7,9 +7,11 @@ unit(
         "build_required_digits.test.py",
         "build_sparse_count_digits.test.py",
         "build_sparse_required_digits.test.py",
+        "build_takeover.test.py",
         "count-digits.test.mjs",
         "required-digits-wrapper.test.mjs",
         "soundness-harness.mjs",
+        "takeover.test.mjs",
     ],
     js_edges={
         # `// #include ../_shared/bit-helpers.js`, which no import shows.
