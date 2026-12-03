@@ -569,6 +569,17 @@ def registered(doc):
     }
 
 
+def the_rules_text_settles_ties_where_a_line_can_repeat(url):
+    for key, said in (("skyscraper", "is hidden."), ("running-start", "ends the run.")):
+        for base, shape in (
+            *((b, s) for b, (s, _) in HOUSELESS.items()),
+            ("sudoku", {}),
+        ):
+            doc = built(url, base=base, **shape, addons=[key])["doc"]
+            tie = doc["puzzle"]["comment"].endswith(said)
+            assert tie == (base != "sudoku"), f"{key} on {base}"
+
+
 def hit_counts_handles_0_on_a_base_with_no_houses(url):
     def zero(base, **changes):
         puzzle = built(url, base=base, addons=["hit-counts"], **changes)["doc"][
@@ -1105,6 +1116,7 @@ def main():
         a_base_with_no_houses_opens_with_its_own_rule,
         the_fit_on_a_base_with_no_houses,
         a_ring_goes_round_a_base_with_no_houses,
+        the_rules_text_settles_ties_where_a_line_can_repeat,
         hit_counts_handles_0_on_a_base_with_no_houses,
         what_stands_in_an_outside_clue_s_way_off_sudoku,
         sharing_a_ring_off_sudoku_still_says_to_select_the_cells,

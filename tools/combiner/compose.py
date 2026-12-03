@@ -122,11 +122,17 @@ def build(base, keys):
         own_name, opening, own = _own_rule(base)
         puzzle = _plain_puzzle(base, [*own, *map(_constraint, keys)])
     names = [own_name, *(entry.name for entry in rules)]
-    lines = [opening, *(f"{entry.name}: {entry.rule}" for entry in rules)]
+    lines = [opening, *(_rule_line(entry, base) for entry in rules)]
     unnamed = "Sudoku" if base.kind == SUDOKU else "No base rule"
     puzzle["name"] = " + ".join(filter(None, names)) or unnamed
     puzzle["comment"] = "\n".join(filter(None, lines))
     return puzzle_doc(puzzle, sudokupad_export=True)
+
+
+def _rule_line(entry, base):
+    """The constraint's line of the rules text."""
+    ties = f" {entry.ties}" if entry.ties and base.kind != SUDOKU else ""
+    return f"{entry.name}: {entry.rule}{ties}"
 
 
 def _own_rule(base):
