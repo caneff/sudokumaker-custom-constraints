@@ -27,6 +27,7 @@ sys.path.insert(0, str(HERE.parents[1] / "examples/_shared"))
 from component_scan import describe_mismatch, mismatch
 from search_count import SearchCount
 from server import make_server
+from sudoku_kit import link_codec
 
 REQUEST = {
     "base": "sudoku",
@@ -492,8 +493,10 @@ def the_fit_on_a_base_with_no_houses(url):
             status: {key for key, f in fit.items() if f["status"] == status}
             for status in ("allowed", "untested")
         }
-        sure = {"paired-diagonals"} if base == "fillomino" else set()
-        assert rows == {"allowed": sure, "untested": set(ALL_FIVE) - sure}, (base, rows)
+        sure = {"fillomino": {"paired-diagonals"}, "isofill": {"skyscraper"}}
+        sure = sure.get(base, set())
+        fitting = {*ALL_FIVE, *OUTSIDE} - {"outside-sudoku"}
+        assert rows == {"allowed": sure, "untested": fitting - sure}, (base, rows)
         assert "all different" in fit["house-gac"]["reason"], fit["house-gac"]
         assert "no boxes" in fit["outside-sudoku"]["reason"], fit["outside-sudoku"]
         # An untested one is built when asked for.
@@ -512,6 +515,107 @@ def the_fit_on_a_base_with_no_houses(url):
     built(url, base="none", width=12, height=12, addons=["index-lines"])
     got = refused(url, base="none", min_digit=2, addons=["index-lines"])
     assert "start at 2" in got["Index Lines"], got
+
+
+def a_ring_goes_round_a_base_with_no_houses(url):
+    """Each outside-clue constraint that fits, with the base's own rule beside
+    it: no rows, columns or boxes, and the one-sided skyscraper component."""
+    for base, (shape, rule) in HOUSELESS.items():
+        width, height = shape["width"], shape["height"]
+        for key in set(OUTSIDE) - {"outside-sudoku"}:
+            case = f"{key} on {base}"
+            doc = built(url, base=base, **shape, addons=[key])["doc"]
+            puzzle = doc["puzzle"]
+            size = width + 2, height + 2
+            assert (puzzle["width"], puzzle["height"]) == size, case
+            assert puzzle["cells"] == [{}] * (size[0] * size[1]), case
+            assert puzzle["maxDigit"] == shape["max_digit"], case
+            assert regions(doc) is None, case
+            name, components = OUTSIDE[key]
+            if key == "skyscraper":
+                components = ["SkyscraperOneSidedComponent"]
+            found = customs(doc)
+            assert set(found) == {*rule, name, "Frame Corners"}, f"{case}: {set(found)}"
+            for title, want in {**rule, name: components}.items():
+                ships_what_it_registers(found[title], want, f"{case}: {title}")
+            assert "sudoku" not in puzzle["comment"].lower(), case
+            lines = puzzle["comment"].split("\n")
+            assert lines[-1].startswith(f"{key_name(key)}: "), case
+            assert ["inner grid only" in line for line in lines[:-1]] == [True] * len(
+                rule
+            ), f"{case}: {lines}"
+    # The shipped example carries both rules on one constraint.
+    shipped = link_codec.decode_puzzle(
+        (HERE.parents[1] / "examples/isofill-skyscraper/PUZZLE_LINK.txt")
+        .read_text()
+        .strip()
+    )
+    doc = built(url, base="isofill", addons=["skyscraper"])["doc"]
+    assert registered(doc) == registered(shipped)
+
+
+def key_name(key):
+    """The add-on's name on the page, which its line of the rules text opens
+    with."""
+    return {"outside-sudoku": "Outside Sudoku"}.get(key, OUTSIDE[key][0])
+
+
+def registered(doc):
+    """Every custom component the doc ships, with its code."""
+    return {
+        c["name"]: c["code"]
+        for constraint in customs(doc).values()
+        for c in constraint["definition"]["components"]
+    }
+
+
+def hit_counts_handles_0_on_a_base_with_no_houses(url):
+    def zero(base, **changes):
+        puzzle = built(url, base=base, addons=["hit-counts"], **changes)["doc"][
+            "puzzle"
+        ]
+        cages = [c["cages"] for c in puzzle["constraints"] if c["type"] == 304]
+        return puzzle["minDigit"], cages
+
+    ten = {"width": 10, "height": 10, "min_digit": 0}
+    assert zero("isofill", **ten) == (0, [])
+    for base, shape in (
+        ("fillomino", {"width": 9, "height": 7, "max_digit": 29}),
+        ("isofill", {"width": 9, "height": 9}),
+        ("none", {"width": 5, "height": 3}),
+    ):
+        cage = {"value": "00", "cells": ring(shape["width"], shape["height"])}
+        assert zero(base, **shape) == (0, [[cage]]), base
+
+
+def what_stands_in_an_outside_clue_s_way_off_sudoku(url):
+    """Digits that start too high for the clue, or for a position in a line. No
+    base here has to be square."""
+    low = {"base": "none", "width": 6, "height": 4, "max_digit": 9}
+    for key, min_digit, said in (
+        ("skyscraper", 2, "start at 2"),
+        ("running-start", 2, "start at 2"),
+        ("hit-counts", 2, "start at 2"),
+        ("numbered-rooms", 5, "1 to 4"),
+        ("outside-sudoku", 1, "no boxes"),
+    ):
+        got = refused(url, **low, min_digit=min_digit, addons=[key])
+        assert set(got) == {key_name(key)}, got
+        assert said in got[key_name(key)], got
+    built(url, **low, min_digit=4, addons=["numbered-rooms"])
+
+
+def sharing_a_ring_off_sudoku_still_says_to_select_the_cells(url):
+    fit = built(url, base="isofill", addons=["skyscraper", "hit-counts"])["fit"]
+    assert "cells you select" in fit["skyscraper"]["reason"]
+    assert "cells you select" in fit["hit-counts"]["reason"]
+    assert "no puzzle here" in fit["hit-counts"]["reason"]
+    assert fit["skyscraper"]["status"] == "allowed"
+    # Up to N and Dutch Flatmates read ring cells as grid cells on any base.
+    assert {key for key in ALL_FIVE if fit[key]["status"] == "blocked"} == {
+        "up-to-n",
+        "dutch-flatmates",
+    }
 
 
 def a_base_that_cannot_work_is_refused(url):
@@ -780,6 +884,120 @@ def the_app_accepts_a_solution_inside_its_clues(url, solver):
                 )
 
 
+# Grids with no houses: the base, its shape, the grid, and the clues true of it
+# as in CLUES_9. The first ISOFILL holds a 0 and has lines that start with no
+# position, so Numbered Rooms has no clues there.
+REPEATING = (
+    (
+        {"base": "isofill", "width": 6, "height": 4, "min_digit": 0, "max_digit": 5},
+        ISOFILL_6X4,
+        {
+            "skyscraper": ("3333", "1111", "222222", "111111"),
+            "running-start": ("1111", "1111", "111111", "111111"),
+            "hit-counts": ("0022", "1111", "112211", "000000"),
+        },
+    ),
+    (
+        {"base": "isofill", "width": 4, "height": 4, "max_digit": 4},
+        "1122112233443344",
+        {
+            "skyscraper": ("2222", "1111", "2222", "1111"),
+            "numbered-rooms": ("1144", "2233", "1122", "1122"),
+            "running-start": ("1111", "1111", "1111", "1111"),
+            "hit-counts": ("1111", "1111", "2222", "0000"),
+        },
+    ),
+    (
+        {"base": "fillomino", "width": 4, "height": 4, "max_digit": 29},
+        "1333444423332122",
+        {
+            "skyscraper": ("2121", "1111", "2222", "2333"),
+            "numbered-rooms": ("1431", "3432", "1333", "2133"),
+            "running-start": ("2121", "1111", "2222", "1333"),
+            "hit-counts": ("2110", "1111", "1111", "1100"),
+        },
+    ),
+    (
+        {"base": "none", "width": 4, "height": 3, "max_digit": 4},
+        "123142133122",
+        {
+            "skyscraper": ("311", "222", "2112", "2222"),
+            "numbered-rooms": ("132", "122", "1221", "1113"),
+            "running-start": ("311", "211", "2112", "2212"),
+            "hit-counts": ("310", "111", "2101", "0210"),
+        },
+    ),
+)
+
+
+def the_app_accepts_clues_round_a_base_with_no_houses(url, solver):
+    """Each rule's true clues are taken round a grid whose lines repeat digits,
+    and one wrong clue on any side is not. With the ring left blank the solver
+    finds one solution, so no rule drops a true clue on the way."""
+    for base, grid, sides in REPEATING:
+        for key, clues in sides.items():
+            case = f"{key} on {base}"
+            doc = built(url, addons=[key], **base)["doc"]
+            assert accepts(solver, ringed(doc, grid, clues)), f"{case}: {clues}"
+            blank = ringed(doc, grid, [""] * 4)
+            assert accepts(solver, blank), f"{case}: the blank ring"
+            for side in range(4):
+                wrong = list(clues)
+                wrong[side] = clues[side][:-1] + (
+                    "2" if clues[side][-1] == "1" else "1"
+                )
+                assert not accepts(solver, ringed(doc, grid, wrong)), f"{case}: {wrong}"
+        # The base's own rule still holds inside the ring.
+        if base["base"] != "none":
+            key, clues = "skyscraper", sides["skyscraper"]
+            doc = built(url, addons=[key], **base)["doc"]
+            broken = [*grid[:-1], grid[0]]
+            blank = ringed(doc, broken, [""] * 4)
+            assert not accepts(solver, blank), f"{base}: a broken grid is accepted"
+
+
+def the_app_finds_the_grid_from_its_corners_and_clues(url, solver):
+    """Boards the corners and one rule's clues decide: the solver must reach the
+    grid through the other cells, so no rule drops a digit it needs. An ISOFILL
+    of 1-4 with Hit Counts is one, where the board's digits are 0-4."""
+    decided = ["hit-counts", "numbered-rooms", "running-start"]
+    for (base, grid, sides), keys in zip(
+        REPEATING,
+        (["hit-counts"], decided, [*decided, "skyscraper"], ["numbered-rooms"]),
+        strict=True,
+    ):
+        width, cells = base["width"], ring(base["width"], base["height"])
+        corners = {cells[i] for i in (0, width - 1, -width, -1)}
+        for key in keys:
+            doc = ringed(built(url, addons=[key], **base)["doc"], grid, sides[key])
+            for cell in set(cells) - corners:
+                doc["puzzle"]["cells"][cell] = {}
+            assert accepts(solver, doc), f"{key} on {base}"
+
+
+def the_app_accepts_a_shared_ring_round_an_isofill(url, solver):
+    """Skyscrapers on the rows and Hit Counts on the columns, with a drawn line
+    in the grid beside them."""
+    base, grid, sides = REPEATING[1]
+    addons = ["skyscraper", "hit-counts", "greatest-line"]
+    doc = built(url, addons=addons, **base)["doc"]
+    rows = [r * 6 + end for r in range(1, 5) for end in (0, 5)]
+    columns = [r * 6 + c for c in range(1, 5) for r in (0, 5)]
+    for key, cells in (("skyscraper", rows), ("hit-counts", columns)):
+        groups = customs(doc)[OUTSIDE[key][0]]["input"]["groups"]
+        groups.append({"cells": cells, "value": ""})
+    clues = (*sides["skyscraper"][:2], *sides["hit-counts"][2:])
+    line = [("Greatest Line", [0, 1, 8], "")]  # 1 1 3
+    assert accepts(solver, ringed(doc, grid, clues, line))
+    assert not accepts(
+        solver, ringed(doc, grid, clues, [("Greatest Line", [0, 1, 2], "")])
+    )
+    for side in range(4):
+        wrong = list(clues)
+        wrong[side] = clues[side][:-1] + ("2" if clues[side][-1] == "1" else "1")
+        assert not accepts(solver, ringed(doc, grid, wrong, line)), wrong
+
+
 def the_app_accepts_two_rules_on_one_ring(url, solver):
     """Two outside-clue rules, every ordered pair of them, each on its own half
     of the ring and true there. Neither may read the other's clues, and one
@@ -886,6 +1104,10 @@ def main():
         a_base_with_no_houses_is_built,
         a_base_with_no_houses_opens_with_its_own_rule,
         the_fit_on_a_base_with_no_houses,
+        a_ring_goes_round_a_base_with_no_houses,
+        hit_counts_handles_0_on_a_base_with_no_houses,
+        what_stands_in_an_outside_clue_s_way_off_sudoku,
+        sharing_a_ring_off_sudoku_still_says_to_select_the_cells,
         a_base_that_cannot_work_is_refused,
         a_body_that_is_no_build_request_is_an_error,
         every_answer_carries_the_fit_of_every_row,
@@ -896,6 +1118,9 @@ def main():
     the_app_reads_the_rows_columns_and_boxes(url, solver)
     the_app_accepts_a_solution_on_a_base_with_no_houses(url, solver)
     the_app_accepts_a_solution_inside_its_clues(url, solver)
+    the_app_accepts_clues_round_a_base_with_no_houses(url, solver)
+    the_app_finds_the_grid_from_its_corners_and_clues(url, solver)
+    the_app_accepts_a_shared_ring_round_an_isofill(url, solver)
     the_app_accepts_two_rules_on_one_ring(url, solver)
     the_app_accepts_drawn_constraints_on_a_ringed_board(url, solver)
     solver.close()

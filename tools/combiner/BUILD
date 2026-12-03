@@ -2,7 +2,8 @@
 # code, component and manifest by path, and ringed.py each outside-clue one's
 # build_size.py, main code and components, which no import shows; a new
 # constraint in fit.ON_SUDOKU adds its files here. An ISOFILL or fillomino base
-# is read off its example's build_link.py.
+# is read off its example's build_link.py, and ships main.js, or main-ringed.js
+# inside a clue ring.
 BASES = {"isofill": "IsofillComponent.js", "fillomino": "FillominoComponent.js"}
 ADDONS = {
     "greatest-line": "GreatestLineComponent.js",
@@ -43,6 +44,7 @@ python_sources(
                 "examples/_shared/HouseGacComponent.js:js",
                 *(f"examples/{name}/build_link.py:py" for name in BASES),
                 *(f"examples/{name}/main.js:js" for name in BASES),
+                *(f"examples/{name}/main-ringed.js:js" for name in BASES),
                 *(f"examples/{name}/example.toml:data" for name in BASES),
                 *(f"examples/{name}/{js}:js" for name, js in BASES.items()),
                 # `// #include ../_shared/paired-diagonal-main.js`.
@@ -81,5 +83,7 @@ suite(
             "skyscraper",
             "squishdoku",
         ]
-    ],
+    ]
+    # The shipped board whose components a built one must match.
+    + ["examples/isofill-skyscraper/PUZZLE_LINK.txt:data"],
 )

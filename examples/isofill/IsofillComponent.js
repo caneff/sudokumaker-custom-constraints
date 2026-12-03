@@ -4,6 +4,8 @@
 //! digit fills exactly N cells, N = cells / digit count. The board is any
 //! width x height whose cells split evenly (a 10x10 with digits 0-9, a 9x9
 //! with digits 1-9, a 6x4 with digits 1-4); an uneven split stops the branch.
+//! The digits are the board's, from `lowestDigit` up when the main code names
+//! one: a clue ring may need a lower digit that another rule keeps out of here.
 //!
 //! One whole-grid component, six deductions per digit and two across digits:
 //!   Cap:   a digit already in N cells leaves every other cell.
@@ -43,8 +45,9 @@ function getAffectedCells (cells) {
   return cells
 }
 
-function setParams (instance, cells, width, height) {
+function setParams (instance, cells, width, height, lowestDigit) {
   instance.cells = cells
+  instance.lowestDigit = lowestDigit
   instance.nbrs = cells.map((_, i) => neighbours(i, width, height))
   instance.mask = newVisitMarks(Uint32Array, cells.length)
   instance.targets = newVisitMarks(Uint32Array, cells.length)
@@ -285,7 +288,7 @@ function scanBoard (instance, puzzle, lo, hi) {
       s.placed.push(i)
       s.allowed[i] = 1
     } else {
-      for (let m = puzzle.getCandidatesBitMask(c); m; m &= m - 1) {
+      for (let m = puzzle.getCandidatesBitMask(c) & instance.allMask; m; m &= m - 1) {
         const d = 31 - Math.clz32(m & -m)
         state[d].open.push(i)
         state[d].allowed[i] = 1
@@ -423,7 +426,7 @@ function * digitRule (instance, puzzle, state, d, size) {
 
 function * update (instance, puzzle) {
   const { cells } = instance
-  const lo = helpers.digits.minDigit
+  const lo = instance.lowestDigit ?? helpers.digits.minDigit
   const hi = helpers.digits.maxDigit
   const size = cells.length / (hi - lo + 1)
   if (!Number.isInteger(size)) {
@@ -619,7 +622,7 @@ function sccVisit (b, v) {
 function validate (instance, puzzle) {
   const { cells, nbrs } = instance
   if (!puzzle.getCellsAreFilled(cells)) return true
-  const lo = helpers.digits.minDigit
+  const lo = instance.lowestDigit ?? helpers.digits.minDigit
   const hi = helpers.digits.maxDigit
   const size = cells.length / (hi - lo + 1)
   const allowed = instance.holds

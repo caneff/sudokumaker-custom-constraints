@@ -90,7 +90,7 @@ CATALOG = (
         key="numbered-rooms",
         name="Numbered Rooms",
         rule="Read a row or column inward from an outside clue. The first cell's digit, k, says where to look: the kth cell holds the clue's digit. Blank clues are part of the solve.",
-        sizes="any square",
+        sizes="any; square on a sudoku base",
         digits="0-29",
         timing=(
             Board("4x4", "PHgjMqGgqC"),

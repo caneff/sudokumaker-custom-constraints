@@ -10,6 +10,7 @@ import sys
 from dataclasses import replace
 
 from example_module import EXAMPLES, example_module
+from fit import SUDOKU
 
 sys.path.insert(0, str(EXAMPLES / "_shared"))
 
@@ -65,8 +66,9 @@ def _lane(base, key, alone):
 
 def ringed_puzzle(base, keys, house_gac):
     """The puzzle (a document's "puzzle" value) of `base` inside a ring of
-    clue cells for the outside-clue constraints `keys`, at least one. The name
-    and rules text are the caller's to write."""
+    clue cells for the outside-clue constraints `keys`, at least one. The name,
+    the rules text and the rule of a base that is no sudoku are the caller's to
+    add."""
     # Every example has a build_size.py.
     specs = [example_module(key, "build_size").SPEC for key in keys]
     first, *others = [
@@ -87,6 +89,7 @@ def ringed_puzzle(base, keys, house_gac):
         min_digit=min(base.min_digit, *(spec.min_digit for spec in specs)),
         extra_cages=cages if base.min_digit > 0 else None,
         box_regions=base.box is not None,
+        rowcol_houses=base.kind == SUDOKU,
         house_gac=frozenset({base.width} if house_gac else ()),
         comment_fn=lambda *_, **_shape: "",
     )

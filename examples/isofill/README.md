@@ -14,7 +14,8 @@ D regions of cells/D cells each. A square N×N board with digits 1–N (a 9×9 w
 1–9) or N+1 regions on an (N+1)×(N+1) board with digits 0–N (the 10×10 above)
 are the square cases; a 6×4 board with digits 1–4 has four regions of six.
 `main.js` reads the width and height from `puzzle.spec.size`; the component
-reads the digit range from `helpers.digits` and stops the branch (`puzzle.stop`,
+reads the digit range from `helpers.digits` (its low end from the main code,
+when `main-ringed.js` names one) and stops the branch (`puzzle.stop`,
 which reaches the step log) when the cells do not split evenly among the
 digits. A rectangle's link ships `maxDigit` when the range ends below 9, and its
 gen JSON names `digits` when the digit count is not the width. `gen_9x9.json` / `PUZZLE_LINK_9x9.txt` is
@@ -32,6 +33,9 @@ exists to teach.
 - `main.js` — the main code. No `input.groups`; it builds the hundred cell ids
   row by row with `helpers.cellIds.getIdFromCoordsSafe` and registers a single
   `IsofillComponent` over them.
+- `main-ringed.js` — the main code for the grid inside a ring of clue cells, to
+  put an outside-clue constraint round it. It also names the grid's lowest
+  digit. No link here ships it; the combiner (`tools/combiner/`) does.
 - `IsofillComponent.js` — the component code. One whole-grid `update` that
   prunes by count, the seed walk, cut, tour, silent, perimeter, and budget, and a `validate` leaf check (see below).
 - `soundness-harness.mjs` — Node soundness harness (see below).
