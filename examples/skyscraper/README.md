@@ -43,6 +43,12 @@ The example ships two links from the same files (`../../docs/line-contract.md`):
   procedure for a whole line, so it subsumes the one-sided DP and global does
   not run one beside it.
 
+The two-clue DP checks nothing on a line that is not 1 to its own length, so a
+frame that is not square, or that has more digits than a line has cells, takes
+`main-global-one-sided.js` instead: the same frame lines, one one-sided DP per
+clue. Its chosen lane there is `main-chosen-one-sided.js`. No link here ships
+either; the combiner (`tools/combiner/`) does.
+
 Each link ships what its own backend registers, and nothing else: a global
 link carries the two-clue DP, a local link the one-sided DP. `build_size.py` names the two sets as `COMPONENTS` and
 `LOCAL_COMPONENTS`, and each lane's `check` (`lanes.Lane.check`) asserts both that the link matches
@@ -167,7 +173,9 @@ node examples/skyscraper/recovery-probe.mjs gen_6x6.json --search   # solve, cou
 - `SkyscraperOneSidedComponent.js` — the one-sided DP: one clue, one drawn
   line of any shape. Local and chosen lanes only.
 - `main-chosen.js` — the chosen lane: only the ring cells in its one drawn
-  group are clues (`docs/line-contract.md`, "The chosen variant").
+  group are clues (`docs/line-contract.md`, "The chosen lane").
+- `main-chosen-one-sided.js` — the chosen lane for a frame whose lines are not
+  all 1 to their own length: the one-sided DP for every chosen clue.
 - `soundness-harness.mjs` — Node soundness fuzz for the pair component.
   Soundness = the component never removes a cell's true value. Run it:
   `node examples/skyscraper/soundness-harness.mjs` (`FUZZ=20000` for the deep

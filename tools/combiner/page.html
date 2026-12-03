@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Constraint combiner</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --accent: #5f519e; --edge: #d9d2ee; --fill: #f1eefa; --on: #fff6d6; --muted: #6d667f; --bad: #a0304f; --good: #23704d; --unsure: #8a5a00; }
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 100rem; padding: 1rem 1.5rem 2rem; background: var(--fill); color: #2b2738; font: 1rem/1.4 system-ui, sans-serif; }
+  h1 { margin: 0 0 .7rem; font-size: 1.5rem; color: var(--accent); }
+  h2 { margin: 0 0 .5rem; font-size: 1.15rem; color: var(--accent); }
+  .panel { background: #fff; border: 2px solid var(--edge); border-radius: 10px; padding: .8rem 1rem; }
+  .base { display: flex; flex-wrap: wrap; gap: .8rem 2rem; align-items: end; margin-bottom: 1rem; }
+  fieldset { border: 0; margin: 0; padding: 0; }
+  legend { padding: 0; font-weight: 700; font-size: .85rem; color: var(--muted); }
+  fieldset label { margin-right: .8rem; }
+  input[type=number] { width: 4.2rem; font: inherit; padding: .2rem .4rem; }
+  fieldset:disabled { opacity: .45; }
+  .cols { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1rem; align-items: start; }
+  @media (max-width: 70rem) { .cols { grid-template-columns: minmax(0, 1fr); } }
+  aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); display: flex; flex-direction: column; }
+  #template { overflow: auto; min-height: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { padding: .4rem .6rem .4rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--edge); }
+  thead th { color: var(--muted); font-size: .85rem; }
+  tr.blocked td { color: var(--muted); }
+  tr.blocked { background: #f6f5f8; }
+  tr.on { background: var(--on); }
+  td.fit { width: 12rem; }
+  .allowed .status { color: var(--good); font-weight: 700; }
+  .untested .status { color: var(--unsure); font-weight: 700; }
+  .blocked .status { font-weight: 700; }
+  summary { cursor: pointer; white-space: nowrap; }
+  ul { margin: .2rem 0 .6rem; padding-left: 1.1rem; }
+  .refusal { color: var(--bad); }
+  #rules { white-space: pre-line; font-size: .85rem; color: var(--muted); }
+  #open { flex: none; margin-bottom: .6rem; width: 100%; padding: .55rem; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: 700 1rem system-ui, sans-serif; cursor: pointer; }
+  #open:disabled { background: #bdb6d6; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<h1>Constraint combiner</h1>
+<form class="panel base" id="base">
+  <fieldset><legend>Base</legend>
+    <label><input type="radio" name="base" value="sudoku" checked> Sudoku</label>
+    <label><input type="radio" name="base" value="isofill"> ISOFILL</label>
+    <label><input type="radio" name="base" value="fillomino"> Fillomino</label>
+    <label><input type="radio" name="base" value="none"> No base rule</label>
+  </fieldset>
+  <fieldset><legend>Size</legend>
+    <label><input type="number" id="width" min="1" max="29" value="9" aria-label="Width"> wide</label>
+    <label><input type="number" id="height" min="1" max="29" value="9" aria-label="Height"> tall</label>
+  </fieldset>
+  <fieldset><legend>Digits</legend>
+    <label><input type="number" id="min" min="0" max="29" value="1" aria-label="Lowest digit"> to</label>
+    <label><input type="number" id="max" min="0" max="29" value="9" aria-label="Highest digit"></label>
+  </fieldset>
+  <fieldset id="boxes"><legend>Boxes (blank: picked from the size)</legend>
+    <label><input type="number" id="boxw" min="1" max="29" aria-label="Box width"> wide</label>
+    <label><input type="number" id="boxh" min="1" max="29" aria-label="Box height"> tall</label>
+  </fieldset>
+</form>
+<div class="cols">
+  <main class="panel">
+    <table>
+      <thead><tr><th></th><th>Constraint</th><th>Rule</th><th>Sizes</th><th>Digits</th><th>Fit for this base</th><th>Timing boards</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </main>
+  <aside class="panel">
+    <h2>Your template</h2>
+    <button id="open" type="button" disabled>Open in SudokuMaker</button>
+    <div id="template" aria-live="polite"></div>
+  </aside>
+</div>
+<script>
+const CATALOG = /*CATALOG*/[]
+const SOURCE = 'https://github.com/caneff/sudokumaker-custom-constraints/tree/main/examples/'
+const SHORT = 'https://sudokumaker.app/p/'
+const GAC = 'house-gac'
+const $ = id => document.getElementById(id)
+
+// `ticked` is what Chris wants, kept across bases; House GAC starts on and is
+// sent only where it fits.
+const ticked = new Set([GAC])
+let fit = null // every row's fit, from the last answer that had one
+let link = null // the built board's link, null while there is none
+let latest = 0 // the newest request's number: an older answer is dropped
+let maxFollowsBase = true // until the highest digit is typed
+
+function el (tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children)
+  return node
+}
+const anchor = (text, href) => el('a', { href, target: '_blank', rel: 'noopener' }, text)
+
+const rows = new Map(CATALOG.map(entry => {
+  const tick = el('input', { type: 'checkbox', checked: ticked.has(entry.key), ariaLabel: entry.name })
+  tick.addEventListener('change', () => {
+    tick.checked ? ticked.add(entry.key) : ticked.delete(entry.key)
+    refresh()
+  })
+  const name = el('td', {}, el('strong', {}, entry.name), el('br'), anchor('source', SOURCE + entry.key))
+  for (const t of entry.templates) name.append(el('br'), anchor(`open ${t.label}`, SHORT + t.id))
+  const boards = el('ul')
+  for (const b of entry.timing) boards.append(el('li', {}, anchor(b.label, SHORT + b.id), b.note && ` (${b.note})`))
+  const status = el('td', { className: 'fit' })
+  const row = el('tr', {},
+    el('td', {}, ...(entry.templates.length ? [] : [tick])), name, el('td', {}, entry.rule),
+    el('td', {}, entry.sizes), el('td', {}, entry.digits), status,
+    el('td', {}, el('details', {}, el('summary', {}, `${entry.timing.length} board${entry.timing.length === 1 ? '' : 's'}`), boards)))
+  $('rows').append(row)
+  return [entry.key, { row, tick, status }]
+}))
+
+function showFit () {
+  for (const [key, { row, tick, status }] of rows) {
+    const { status: is, reason } = fit[key]
+    // A ticked row that stops fitting can still be unticked. House GAC is
+    // left out of the request instead, so its tick waits for a base it fits.
+    tick.disabled = is === 'blocked' && (key === GAC || !ticked.has(key))
+    tick.checked = ticked.has(key) && !(key === GAC && is === 'blocked')
+    row.className = `${is} ${tick.checked ? 'on' : ''}`
+    status.replaceChildren(el('span', { className: 'status' }, is), reason && `: ${reason}`)
+  }
+}
+
+// With no answer for this base, the last base's fit must not stand for it.
+function showNoFit () {
+  fit = null
+  for (const [key, { row, tick, status }] of rows) {
+    tick.disabled = false
+    tick.checked = ticked.has(key)
+    row.className = tick.checked ? 'on' : ''
+    status.textContent = 'not known for this base'
+  }
+}
+
+function showTemplate ({ doc, box, ring, select, refusals = [] }, base) {
+  if (!doc) {
+    $('template').replaceChildren(el('p', {}, 'This board cannot be built:'),
+      el('ul', {}, ...refusals.map(r => el('li', { className: 'refusal' }, el('strong', {}, r.name), `: ${r.reason}`))))
+    return
+  }
+  const p = doc.puzzle
+  const customs = p.constraints.filter(c => c.definition).map(c => c.definition.name)
+  // The doc's size counts the ring of clue cells; the base's does not.
+  const edge = ring ? 2 : 0
+  const cages = p.constraints.filter(c => c.cages).map(c => c.name)
+  $('template').replaceChildren(
+    el('p', {}, el('strong', {}, p.name)),
+    el('ul', {},
+      el('li', {}, `${p.width - edge} wide, ${p.height - edge} tall, digits ${p.minDigit}-${p.maxDigit}`),
+      ...(ring ? [el('li', {}, 'One ring of clue cells around the grid')] : []),
+      ...(select.length ? [el('li', {}, `To do in SudokuMaker: select the clue cells of ${select.join(' and ')}, one group each`)] : []),
+      el('li', {}, base !== 'sudoku'
+        ? 'No rows, columns or boxes: digits may repeat'
+        : box ? `Boxes ${box[1]} wide, ${box[0]} tall` : 'No boxes: draw your own regions in SudokuMaker'),
+      ...[...customs, ...cages].map(name => el('li', {}, name))),
+    el('p', { id: 'rules' }, p.comment))
+}
+
+// SudokuMaker's own link format: the doc as JSON, raw deflate, URL-safe base64.
+async function linkTo (doc) {
+  const stream = new Blob([JSON.stringify(doc)]).stream().pipeThrough(new CompressionStream('deflate-raw'))
+  let binary = ''
+  for (const byte of new Uint8Array(await new Response(stream).arrayBuffer())) binary += String.fromCharCode(byte)
+  return 'https://sudokumaker.app/?puzzle=D' + btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function requested () {
+  const number = id => $(id).valueAsNumber
+  const typed = id => $(id).value !== ''
+  if (!['width', 'height', 'min', 'max'].every(typed)) throw new Error('type a size and a digit range')
+  const base = $('base').elements.base.value
+  const boxed = base === 'sudoku' && typed('boxw')
+  if (base === 'sudoku' && typed('boxw') !== typed('boxh')) throw new Error('type both the box width and its height, or neither')
+  return {
+    base,
+    width: number('width'),
+    height: number('height'),
+    min_digit: number('min'),
+    max_digit: number('max'),
+    box: boxed ? [number('boxh'), number('boxw')] : null,
+    addons: CATALOG.map(entry => entry.key).filter(key => key !== GAC && ticked.has(key)),
+    house_gac: ticked.has(GAC) && fit?.[GAC].status === 'allowed'
+  }
+}
+
+async function refresh () {
+  const mine = ++latest
+  link = null
+  $('open').disabled = true
+  $('boxes').disabled = $('base').elements.base.value !== 'sudoku'
+  try {
+    const request = requested()
+    const response = await fetch('/build', { method: 'POST', body: JSON.stringify(request) }).catch(e => {
+      throw new Error(`no answer from the combiner (is its terminal still open?): ${e.message}`)
+    })
+    const answer = await response.json()
+    if (mine !== latest) return
+    if (answer.error) throw new Error(answer.error)
+    if (answer.fit) {
+      fit = answer.fit
+      showFit()
+      $('boxw').placeholder = answer.box ? answer.box[1] : 'none'
+      $('boxh').placeholder = answer.box ? answer.box[0] : 'none'
+      // The base decides whether House GAC fits, and this answer is the first
+      // to say so for a new base.
+      if (request.house_gac !== (ticked.has(GAC) && fit[GAC].status === 'allowed')) return refresh()
+    } else showNoFit()
+    showTemplate(answer, request.base)
+    if (!answer.doc) return
+    const made = await linkTo(answer.doc)
+    if (mine !== latest) return
+    link = made
+    $('open').disabled = false
+  } catch (e) {
+    if (mine !== latest) return
+    showNoFit()
+    showTemplate({ refusals: [{ name: 'Request', reason: e.message }] })
+  }
+}
+
+$('base').addEventListener('submit', e => e.preventDefault())
+$('base').addEventListener('input', e => {
+  const base = $('base').elements.base.value
+  if (e.target.id === 'max') maxFollowsBase = false
+  if (maxFollowsBase) {
+    const min = $('min').valueAsNumber || 0
+    const side = Math.max($('width').valueAsNumber || 0, $('height').valueAsNumber || 0)
+    // As many digits as the longer side always split an ISOFILL evenly, and a
+    // fillomino region may be any size.
+    $('max').value = { isofill: Math.max(side + min - 1, min), fillomino: 29 }[base] ?? Math.max(side, min)
+  }
+  refresh()
+})
+$('open').addEventListener('click', () => window.open(link, '_blank', 'noopener'))
+refresh()
+</script>
+</body>
+</html>

@@ -132,6 +132,16 @@ Use these terms exactly. Do not drift to synonyms.
   frame backends and the document header) and `lanes.py` (the global and local
   lanes and the `build_size.py` command line), all under `examples/_shared/`.
   An example's `build_size.py` drives it.
+- **constraint combiner** (also **combiner**) — the local page `just combiner`
+  opens: pick a base, tick add-ons, and open one empty board carrying them in
+  SudokuMaker. Code in `tools/combiner/`.
+- **base** — what the combiner builds a board on: its size, its digits and its
+  own rule, if any (a sudoku, an ISOFILL, a fillomino, or no rule).
+- **add-on** — a constraint the combiner puts on a base. Its **fit** for that
+  base is allowed, untested or blocked (`tools/combiner/fit.py`).
+- **clue ring** — the one ring of cells around a grid that holds its outside
+  clues. One outside-clue add-on reads every ring cell; two or more share the
+  ring, each on its chosen lane.
 - **generation** — building a fresh grid, deriving clues, and proving a unique
   solution with OR-Tools CP-SAT (`generate.py`). See
   `docs/testing-and-generation.md`.

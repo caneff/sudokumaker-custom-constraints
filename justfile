@@ -22,8 +22,8 @@ lint:
 [doc("Auto-fix and format the Node and Python code in place.")]
 fmt:
     npx standard --fix
-    uvx ruff check --fix examples
-    uvx ruff format examples
+    uvx ruff check --fix examples tools
+    uvx ruff format examples tools
 
 # Every shared and example test except the heavy ones tests/all.sh
 # names, discovered by file name so a new example needs no edit here. See
@@ -114,3 +114,9 @@ time example *flags:
 [positional-arguments]
 time-link *args:
     uv run {{justfile_directory()}}/examples/_shared/time_link.py "$@"
+
+# The local constraint combiner: pick a base, tick constraints, open one empty
+# board carrying them in SudokuMaker. Runs until the terminal closes or Ctrl-C.
+[doc("Start the constraint combiner on localhost and open its page in Chrome; close the terminal to stop it.")]
+combiner:
+    uv run tools/combiner/server.py

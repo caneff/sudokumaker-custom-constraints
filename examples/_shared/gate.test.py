@@ -5,7 +5,7 @@
 # checks what each tier would have run against the files on disk:
 #
 #   - check-full runs every *.test.mjs, *.test.py and soundness-harness.mjs
-#     under examples/, every *.test.mjs under tools/*/, lint, and the four
+#     under examples/, every *.test.mjs and *.test.py under tools/*/, lint, and the four
 #     plain scripts the gate runs, so a new or renamed test cannot drop out of
 #     both tiers -- and it runs nothing else: a suite or a lint step for a
 #     directory outside examples/ and tools/ fails here, and so does a file
@@ -72,8 +72,8 @@ BY_HAND = set()
 
 LINT = {
     "npx standard",
-    "uvx ruff check examples",
-    "uvx ruff format --check examples",
+    "uvx ruff check examples tools",
+    "uvx ruff format --check examples tools",
     "uv lock --check",
     "python3 examples/_shared/lint_shell.py",
 }
@@ -85,22 +85,23 @@ SCRIPTS = {
     "uv run examples/isofill-skyscraper/verify.py",
 }
 
-# Everything `just fmt` rewrites: the Node code and the Python under examples/.
+# Everything `just fmt` rewrites: the Node code and the Python under examples/
+# and tools/.
 FMT = [
     "npx standard --fix",
-    "uvx ruff check --fix examples",
-    "uvx ruff format examples",
+    "uvx ruff check --fix examples tools",
+    "uvx ruff format examples tools",
 ]
 
 
 def on_disk(root=ROOT):
     """The command the gate must run for every test and harness file."""
     want = set()
-    # tools/<name>/ holds the maintained dev tools (tools/humanify); only their
-    # *.test.mjs are in the seam, the one pattern tests/all.sh globs there.
+    # tools/<name>/ holds the maintained dev tools; their tests are in the
+    # seam, and no tool has a soundness harness.
     for pattern, runner, places in (
         ("*.test.mjs", "node", ("examples", "tools")),
-        ("*.test.py", "uv run", ("examples",)),
+        ("*.test.py", "uv run", ("examples", "tools")),
         ("soundness-harness.mjs", "node", ("examples",)),
     ):
         for where in places:

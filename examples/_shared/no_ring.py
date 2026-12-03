@@ -11,6 +11,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from board import box_regions
 from document import GRID_ROWCOL, NO_RING_RULES_PREFIX, backend_code, board_document
 from lanes import Lane, named_files
 from sm_document import code_constraint
@@ -141,9 +142,7 @@ class NoRing(Lane):
             for r in range(n)
             for c in range(n)
         ]
-        regions = [
-            (r // bh) * (n // bw) + (c // bw) for r in range(n) for c in range(n)
-        ]
+        regions = box_regions(n, n, bh, bw)
         groups = self.drawn(board)
         labels = clue_labels(groups, n)
         constraints = [

@@ -158,7 +158,8 @@ the gate (2026-11-04).
   `just check-full` — `check` plus the heavy tests (the fillomino 7x5 pipeline and
   generator tests, the skyscraper and hit-counts recovery probes, the embedded
   squishdoku house proof) and the soundness fuzz. CI runs it nightly and on `workflow_dispatch`; a push or pull request runs the narrowed seam.
-- Lint + auto-fix: `just fmt` (StandardJS on `.js`/`.mjs`, ruff on `examples/`)
+- Lint + auto-fix: `just fmt` (StandardJS on `.js`/`.mjs`, ruff on `examples/` and `tools/`)
+- Combine constraints on one empty board: `just combiner` (a localhost page; code in `tools/combiner/`)
 - Tests: `just test` — heavy tests: `just test-heavy` — soundness fuzz: `just soundness`
 - Every test is a standalone script run by name.
 - Python runs in the one project environment (`pyproject.toml`, `uv.lock`):

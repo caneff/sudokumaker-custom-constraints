@@ -56,7 +56,7 @@ about, because `frame-corners.js` pins them instead of a given.
   a frame line has). `PUZZLE_LINK.txt` and the sized variants ship this
   file.
 - `main-chosen.js` — the chosen lane: only the ring cells in its one drawn
-  group are clues (`docs/line-contract.md`, "The chosen variant").
+  group are clues (`docs/line-contract.md`, "The chosen lane").
 - `RunningStartComponent.js` — the per-line component. Both directions of
   propagation plus the final check.
 - `RunningStartPairComponent.js` — couples two clues on opposite ends of one
