@@ -6,7 +6,7 @@
 <title>Constraint combiner</title>
 <link rel="icon" href="data:,">
 <style>
-  :root { --accent: #5f519e; --edge: #d9d2ee; --fill: #f1eefa; --on: #fff6d6; --muted: #6d667f; --bad: #a0304f; --good: #23704d; }
+  :root { --accent: #5f519e; --edge: #d9d2ee; --fill: #f1eefa; --on: #fff6d6; --muted: #6d667f; --bad: #a0304f; --good: #23704d; --unsure: #8a5a00; }
   * { box-sizing: border-box; }
   body { margin: 0 auto; max-width: 100rem; padding: 1rem 1.5rem 2rem; background: var(--fill); color: #2b2738; font: 1rem/1.4 system-ui, sans-serif; }
   h1 { margin: 0 0 .7rem; font-size: 1.5rem; color: var(--accent); }
@@ -17,7 +17,7 @@
   legend { padding: 0; font-weight: 700; font-size: .85rem; color: var(--muted); }
   fieldset label { margin-right: .8rem; }
   input[type=number] { width: 4.2rem; font: inherit; padding: .2rem .4rem; }
-  .off { color: var(--muted); }
+  fieldset:disabled { opacity: .45; }
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 1rem; align-items: start; }
   @media (max-width: 70rem) { .cols { grid-template-columns: minmax(0, 1fr); } }
   aside { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; }
@@ -29,6 +29,7 @@
   tr.on { background: var(--on); }
   td.fit { width: 12rem; }
   .allowed .status { color: var(--good); font-weight: 700; }
+  .untested .status { color: var(--unsure); font-weight: 700; }
   .blocked .status { font-weight: 700; }
   summary { cursor: pointer; white-space: nowrap; }
   ul { margin: .2rem 0 .6rem; padding-left: 1.1rem; }
@@ -43,10 +44,9 @@
 <form class="panel base" id="base">
   <fieldset><legend>Base</legend>
     <label><input type="radio" name="base" value="sudoku" checked> Sudoku</label>
-    <label class="off"><input type="radio" name="base" value="isofill" disabled> ISOFILL</label>
-    <label class="off"><input type="radio" name="base" value="fillomino" disabled> Fillomino</label>
-    <label class="off"><input type="radio" name="base" value="none" disabled> No base rule</label>
-    <span class="off">(the greyed ones are not built yet)</span>
+    <label><input type="radio" name="base" value="isofill"> ISOFILL</label>
+    <label><input type="radio" name="base" value="fillomino"> Fillomino</label>
+    <label><input type="radio" name="base" value="none"> No base rule</label>
   </fieldset>
   <fieldset><legend>Size</legend>
     <label><input type="number" id="width" min="1" max="29" value="9" aria-label="Width"> wide</label>
@@ -56,7 +56,7 @@
     <label><input type="number" id="min" min="0" max="29" value="1" aria-label="Lowest digit"> to</label>
     <label><input type="number" id="max" min="0" max="29" value="9" aria-label="Highest digit"></label>
   </fieldset>
-  <fieldset><legend>Boxes (blank: picked from the size)</legend>
+  <fieldset id="boxes"><legend>Boxes (blank: picked from the size)</legend>
     <label><input type="number" id="boxw" min="1" max="29" aria-label="Box width"> wide</label>
     <label><input type="number" id="boxh" min="1" max="29" aria-label="Box height"> tall</label>
   </fieldset>
@@ -87,7 +87,7 @@ const ticked = new Set([GAC])
 let fit = null // every row's fit, from the last answer that had one
 let link = null // the built board's link, null while there is none
 let latest = 0 // the newest request's number: an older answer is dropped
-let maxFollowsSize = true // until the highest digit is typed
+let maxFollowsBase = true // until the highest digit is typed
 
 function el (tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props)
@@ -127,7 +127,7 @@ function showFit () {
   }
 }
 
-function showTemplate ({ doc, box, refusals = [] }) {
+function showTemplate ({ doc, box, refusals = [] }, base) {
   if (!doc) {
     $('template').replaceChildren(el('p', {}, 'This board cannot be built:'),
       el('ul', {}, ...refusals.map(r => el('li', { className: 'refusal' }, el('strong', {}, r.name), `: ${r.reason}`))))
@@ -147,7 +147,9 @@ function showTemplate ({ doc, box, refusals = [] }) {
       el('li', {}, `${p.width - 2 * ring} wide, ${p.height - 2 * ring} tall, digits ${p.minDigit}-${p.maxDigit}`),
       ...(ring ? [el('li', {}, 'One ring of clue cells around the grid')] : []),
       ...(selects.length ? [el('li', {}, `To do in SudokuMaker: select the clue cells of ${selects.join(' and ')}, one group each`)] : []),
-      el('li', {}, box ? `Boxes ${box[1]} wide, ${box[0]} tall` : 'No boxes: draw your own regions in SudokuMaker'),
+      el('li', {}, base !== 'sudoku'
+        ? 'No rows, columns or boxes: digits may repeat'
+        : box ? `Boxes ${box[1]} wide, ${box[0]} tall` : 'No boxes: draw your own regions in SudokuMaker'),
       ...[...customs, ...cages].map(name => el('li', {}, name))),
     el('p', { id: 'rules' }, p.comment))
 }
@@ -164,14 +166,16 @@ function requested () {
   const number = id => $(id).valueAsNumber
   const typed = id => $(id).value !== ''
   if (!['width', 'height', 'min', 'max'].every(typed)) throw new Error('type a size and a digit range')
-  if (typed('boxw') !== typed('boxh')) throw new Error('type both the box width and its height, or neither')
+  const base = $('base').elements.base.value
+  const boxed = base === 'sudoku' && typed('boxw')
+  if (base === 'sudoku' && typed('boxw') !== typed('boxh')) throw new Error('type both the box width and its height, or neither')
   return {
-    base: $('base').elements.base.value,
+    base,
     width: number('width'),
     height: number('height'),
     min_digit: number('min'),
     max_digit: number('max'),
-    box: typed('boxw') ? [number('boxh'), number('boxw')] : null,
+    box: boxed ? [number('boxh'), number('boxw')] : null,
     addons: CATALOG.map(entry => entry.key).filter(key => key !== GAC && ticked.has(key)),
     house_gac: ticked.has(GAC) && fit?.[GAC].status === 'allowed'
   }
@@ -181,6 +185,7 @@ async function refresh () {
   const mine = ++latest
   link = null
   $('open').disabled = true
+  $('boxes').disabled = $('base').elements.base.value !== 'sudoku'
   try {
     const request = requested()
     const response = await fetch('/build', { method: 'POST', body: JSON.stringify(request) })
@@ -196,7 +201,7 @@ async function refresh () {
       // to say so for a new base.
       if (request.house_gac !== (ticked.has(GAC) && fit[GAC].status === 'allowed')) return refresh()
     }
-    showTemplate(answer)
+    showTemplate(answer, request.base)
     if (!answer.doc) return
     const made = await linkTo(answer.doc)
     if (mine !== latest) return
@@ -211,9 +216,14 @@ async function refresh () {
 
 $('base').addEventListener('submit', e => e.preventDefault())
 $('base').addEventListener('input', e => {
-  if (e.target.id === 'max') maxFollowsSize = false
-  if (maxFollowsSize && (e.target.id === 'width' || e.target.id === 'height')) {
-    $('max').value = Math.max($('width').valueAsNumber || 0, $('height').valueAsNumber || 0, $('min').valueAsNumber || 0)
+  const base = $('base').elements.base.value
+  if (e.target.id === 'max') maxFollowsBase = false
+  if (maxFollowsBase) {
+    const min = $('min').valueAsNumber || 0
+    const side = Math.max($('width').valueAsNumber || 0, $('height').valueAsNumber || 0)
+    // As many digits as the longer side always split an ISOFILL evenly, and a
+    // fillomino region may be any size.
+    $('max').value = { isofill: Math.max(side + min - 1, min), fillomino: 29 }[base] ?? Math.max(side, min)
   }
   refresh()
 })

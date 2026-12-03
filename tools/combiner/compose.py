@@ -11,15 +11,29 @@
 # (docs/research/368-up-to-n-setup-throw.md), so the rows and columns ship as
 # grid-rowcol.js, as on every no-ring board.
 
-import pathlib
+#
+# Every base but a sudoku is a bare board (examples/_shared/bareboard.py): no
+# boxes, and no row or column is a house. ISOFILL and fillomino put their
+# example's rule on it.
+
 import sys
 
-EXAMPLES = pathlib.Path(__file__).resolve().parents[2] / "examples"
+from example_module import EXAMPLES, example_module
+
 sys.path.insert(0, str(EXAMPLES / "_shared"))
 
 from catalog import CATALOG
 from document import NO_RING_RULES_PREFIX, RULES_PREFIX
-from fit import BLOCKED, OUTSIDE, BaseError, fits, sudoku_base
+from fit import (
+    BLOCKED,
+    KINDS,
+    NO_RULE,
+    OUTSIDE,
+    SUDOKU,
+    BaseError,
+    fits,
+    make_base,
+)
 from manifest import load_manifest
 from minify import minify_file
 from no_ring import grid_backend_constraint
@@ -43,6 +57,8 @@ class BadRequest(ValueError):
 def _check_shape(request):
     if not isinstance(request, dict) or set(request) != FIELDS:
         raise BadRequest(f"a build request has exactly the fields {sorted(FIELDS)}")
+    if not isinstance(request["base"], str) or request["base"] not in KINDS:
+        raise BadRequest(f"base is one of {sorted(KINDS)}")
     # `type(...) is int`: a JSON true is a Python int.
     if any(type(request[key]) is not int for key in INTS):
         raise BadRequest(f"{', '.join(INTS)} are whole numbers")
@@ -71,11 +87,10 @@ def answer(request):
     is refused by itself, with no fit to show. Raises BadRequest when `request`
     is not a build request."""
     _check_shape(request)
-    if request["base"] != "sudoku":
-        reason = f"only a sudoku base is built so far, not {request['base']!r}"
-        return {"refusals": [{"name": "Base", "reason": reason}]}
     try:
-        base = sudoku_base(*(request[key] for key in INTS), request["box"])
+        base = make_base(
+            request["base"], *(request[key] for key in INTS), request["box"]
+        )
     except BaseError as e:
         return {"refusals": [{"name": "Base", "reason": str(e)}]}
     fit = fits(base, OUTSIDE.intersection(request["addons"]))
@@ -98,20 +113,35 @@ def build(base, keys):
         # House GAC's version for a ringed board came with the ring.
         rest = [key for key in keys if key not in (*outside, HOUSE_GAC)]
         puzzle["constraints"] += map(_constraint, rest)
-        prefix = RULES_PREFIX
+        own_name, opening = None, RULES_PREFIX
     else:
-        puzzle = _plain_puzzle(base, keys)
-        prefix = NO_RING_RULES_PREFIX
-    puzzle["name"] = " + ".join(entry.name for entry in rules) or "Sudoku"
-    puzzle["comment"] = "\n".join([prefix, *(f"{e.name}: {e.rule}" for e in rules)])
+        own_name, opening, own = _own_rule(base)
+        puzzle = _plain_puzzle(base, [*own, *map(_constraint, keys)])
+    names = [own_name, *(entry.name for entry in rules)]
+    lines = [opening, *(f"{entry.name}: {entry.rule}" for entry in rules)]
+    unnamed = "Sudoku" if base.kind == SUDOKU else "No base rule"
+    puzzle["name"] = " + ".join(filter(None, names)) or unnamed
+    puzzle["comment"] = "\n".join(filter(None, lines))
     return puzzle_doc(puzzle, sudokupad_export=True)
 
 
-def _plain_puzzle(base, keys):
-    """The puzzle of `base` with no ring, its name and rules text left out."""
-    constraints = [{"type": 0}, grid_backend_constraint(), *map(_constraint, keys)]
-    if base.box:
-        constraints.insert(0, {"type": 1, "regions": _regions(base)})
+def _own_rule(base):
+    """What a base with no ring brings before any constraint is added: its name
+    in the title and its line of the rules text, each None for none, and its
+    constraints."""
+    if base.kind == SUDOKU:
+        boxes = [{"type": 1, "regions": _regions(base)}] if base.box else []
+        return None, NO_RING_RULES_PREFIX, [*boxes, grid_backend_constraint()]
+    if base.kind == NO_RULE:
+        return None, None, []
+    board = example_module(base.kind, "build_link").BOARD
+    text = board.rules_text(base.width, base.height, base.min_digit, base.max_digit)
+    return board.name, text, [board.constraint()]
+
+
+def _plain_puzzle(base, constraints):
+    """The puzzle of `base` with no ring carrying `constraints`, its name and
+    rules text left out."""
     return {
         "name": "",
         "author": "",
@@ -122,7 +152,8 @@ def _plain_puzzle(base, keys):
         "minDigit": base.min_digit,
         "maxDigit": base.max_digit,
         "cells": [{} for _ in range(base.width * base.height)],
-        "constraints": constraints,
+        # The given digits: without it the app lists none.
+        "constraints": [{"type": 0}, *constraints],
     }
 
 

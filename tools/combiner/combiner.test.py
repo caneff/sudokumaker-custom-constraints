@@ -80,6 +80,20 @@ CHOSEN = {
 CHOSEN = {key: [*names, "RefuseSelectionComponent"] for key, names in CHOSEN.items()}
 FRAME = ["Frame Rows and Columns", "Frame Corners"]
 
+# The bases with no rows, columns or boxes as houses, each at a size that is not
+# square: the request, then the rule that ships as a constraint, if any.
+HOUSELESS = {
+    "isofill": (
+        {"width": 6, "height": 4, "min_digit": 0, "max_digit": 5},
+        {"ISOFILL": ["IsofillComponent"]},
+    ),
+    "fillomino": (
+        {"width": 9, "height": 7, "max_digit": 29},
+        {"Fillomino": ["FillominoComponent"]},
+    ),
+    "none": ({"width": 5, "height": 3, "max_digit": 12}, {}),
+}
+
 # Every 5 has a 1 above it or a 9 below it.
 GRID_9 = (
     "197523468526948713438716952319854627652397184784162539941235876275689341863471295"
@@ -326,8 +340,13 @@ def what_does_not_fit_is_refused_by_name(url):
         in refused(url, min_digit=2, max_digit=10, addons=PLAIN)["Index Lines"]
     )
     built(url, min_digit=0, max_digit=9, addons=["index-lines"])
-    for key, name in (("isofill", "ISOFILL"), ("squishdoku", "Squishdoku")):
-        assert set(refused(url, addons=[key])) == {name}
+    for key, name, said in (
+        ("isofill", "ISOFILL", "pick it as the base"),
+        ("fillomino", "Fillomino", "pick it as the base"),
+        ("squishdoku", "Squishdoku", "fixed templates only"),
+    ):
+        got = refused(url, addons=[key])
+        assert set(got) == {name} and said in got[name], got
 
 
 def an_outside_clue_constraint_is_refused_where_it_cannot_work(url):
@@ -418,6 +437,83 @@ def the_fit_says_which_constraints_share_a_ringed_board(url):
     assert all("clue ring" in reason for reason in got.values()), got
 
 
+def a_base_with_no_houses_is_built(url):
+    for base, (shape, rule) in HOUSELESS.items():
+        doc = built(url, base=base, **shape, addons=PLAIN)["doc"]
+        puzzle = doc["puzzle"]
+        width, height = shape["width"], shape["height"]
+        assert (puzzle["width"], puzzle["height"]) == (width, height), base
+        digits = shape.get("min_digit", 1), shape["max_digit"]
+        assert (puzzle["minDigit"], puzzle["maxDigit"]) == digits, base
+        assert puzzle["type"] == "custom", base
+        assert puzzle["cells"] == [{}] * (width * height), base
+        # Nothing else is there: no regions, and no rows or columns.
+        kinds = [c["type"] for c in puzzle["constraints"]]
+        assert sorted(kinds) == [0] + [1000] * (len(rule) + len(PLAIN)), base
+        found = customs(doc)
+        assert set(found) == {*rule, *list(COMPONENTS)[:4]}, f"{base}: {set(found)}"
+        for name, want in {**rule, **COMPONENTS}.items():
+            if name in found:
+                ships_what_it_registers(found[name], want, f"{base}: {name}")
+
+
+def a_base_with_no_houses_opens_with_its_own_rule(url):
+    def comment(base, *addons):
+        doc = built(url, base=base, **HOUSELESS[base][0], addons=list(addons))["doc"]
+        assert "sudoku" not in doc["puzzle"]["comment"].lower(), base
+        return doc["puzzle"]["name"], doc["puzzle"]["comment"].split("\n")
+
+    name, (rule,) = comment("isofill")
+    assert name == "ISOFILL"
+    assert "into 6 regions, each with 4 orthogonally" in rule and "0-5" in rule, rule
+    name, (rule, line) = comment("fillomino", "greatest-line")
+    assert name == "Fillomino + Greatest Line"
+    assert rule.startswith("Fillomino: Place a digit from 1-29 in every cell."), rule
+    assert line.startswith("Greatest Line: "), line
+    name, lines = comment("none", "greatest-line", "up-to-n")
+    assert name == "Greatest Line + Up to N"
+    assert [line.split(":")[0] for line in lines] == ["Greatest Line", "Up to N"]
+    assert comment("none") == ("No base rule", [""])
+
+
+def the_fit_on_a_base_with_no_houses(url):
+    """The fit matrix's other column. Every base here is square, so only the
+    matrix stands in a constraint's way."""
+    square = {
+        "isofill": {"width": 10, "height": 10, "min_digit": 0},
+        "fillomino": {"width": 9, "height": 9, "max_digit": 29},
+        "none": {"width": 9, "height": 9},
+    }
+    for base, shape in square.items():
+        fit = built(url, base=base, **shape)["fit"]
+        # A blocked row has its reason, and so has an untested one.
+        assert all(f["reason"] or f["status"] == "allowed" for f in fit.values()), fit
+        rows = {
+            status: {key for key, f in fit.items() if f["status"] == status}
+            for status in ("allowed", "untested")
+        }
+        sure = {"paired-diagonals"} if base == "fillomino" else set()
+        assert rows == {"allowed": sure, "untested": set(ALL_FIVE) - sure}, (base, rows)
+        assert "all different" in fit["house-gac"]["reason"], fit["house-gac"]
+        assert "no boxes" in fit["outside-sudoku"]["reason"], fit["outside-sudoku"]
+        # An untested one is built when asked for.
+        assert len(customs(built(url, base=base, **shape, addons=ALL_FIVE)["doc"])) == (
+            len(ALL_FIVE) + len(HOUSELESS[base][1])
+        )
+        got = refused(
+            url, base=base, **shape, house_gac=True, addons=["outside-sudoku"]
+        )
+        assert set(got) == {"House GAC", "Outside Sudoku"}, got
+    for base, (shape, _) in HOUSELESS.items():
+        got = refused(url, base=base, **shape, addons=ALL_FIVE)
+        assert set(got) == {"Dutch Flatmates"} and "square" in got["Dutch Flatmates"]
+    # A line shorter than the board's side may still be drawn, down to the
+    # digit range that has no 1 for any line.
+    built(url, base="none", width=12, height=12, addons=["index-lines"])
+    got = refused(url, base="none", min_digit=2, addons=["index-lines"])
+    assert "start at 2" in got["Index Lines"], got
+
+
 def a_base_that_cannot_work_is_refused(url):
     for changes, said in (
         ({"max_digit": 8}, "needs 9 different digits"),
@@ -428,7 +524,19 @@ def a_base_that_cannot_work_is_refused(url):
         ({"box": [2, 4]}, "do not tile"),
         ({"box": [0, 3]}, "do not tile"),
         ({"box": [3, 9]}, "a box of 27 cells"),
-        ({"base": "isofill"}, "only a sudoku base"),
+        # 81 cells among ten digits, and 100 among 11.
+        ({"base": "isofill", "min_digit": 0}, "81 cells do not split evenly"),
+        (
+            {"base": "isofill", "width": 10, "height": 10, "max_digit": 11},
+            "100 cells do not split evenly",
+        ),
+        ({"base": "isofill", "max_digit": 30}, "not a range within 0-29"),
+        ({"base": "fillomino", "max_digit": 30}, "not a range within 1-29"),
+        ({"base": "fillomino", "min_digit": 0}, "not a range within 1-29"),
+        ({"base": "fillomino", "min_digit": 2}, "start at 1"),
+        ({"base": "none", "max_digit": 30}, "not a range within 0-29"),
+        ({"base": "none", "height": 0}, "no cells"),
+        ({"base": "none", "box": [3, 3]}, "only a sudoku base has boxes"),
     ):
         got = refused(url, **changes)
         assert set(got) == {"Base"} and said in got["Base"], f"{changes}: {got}"
@@ -442,6 +550,8 @@ def a_body_that_is_no_build_request_is_an_error(url):
         (missing, "exactly the fields"),
         ({**REQUEST, "width": "9"}, "whole numbers"),
         ({**REQUEST, "box": [3]}, "box is null"),
+        ({**REQUEST, "base": "kakuro"}, "base is one of"),
+        ({**REQUEST, "base": ["none"]}, "base is one of"),
         ({**REQUEST, "addons": ["no-such"]}, "addons is a list"),
         ({**REQUEST, "addons": ["house-gac"]}, "addons is a list"),
         ({**REQUEST, "addons": ["up-to-n", "up-to-n"]}, "twice"),
@@ -537,6 +647,75 @@ def the_app_accepts_a_known_solution(url, solver):
     assert accepts(solver, filled(six, GRID_6, true))
     for clue in (("Greatest Line", [6, 7, 8], ""), ("Up to N", [6, 7], "5")):
         assert not accepts(solver, filled(six, GRID_6, [clue])), f"{clue} is accepted"
+
+
+# 9 wide, 7 tall, values above 9: the grid of examples/fillomino-paired-diagonals.
+FILLOMINO_9X7 = [
+    *[3, 1, 12, 12, 12, 12, 12, 12, 12],
+    *[3, 16, 12, 12, 12, 12, 12, 16, 1],
+    *[3, 16, 16, 16, 16, 16, 16, 16, 16],
+    *[9, 9, 9, 1, 2, 16, 6, 6, 16],
+    *[9, 1, 9, 9, 2, 6, 6, 6, 16],
+    *[9, 2, 2, 9, 9, 6, 16, 16, 16],
+    *[4, 4, 4, 4, 3, 3, 3, 2, 2],
+]
+ISOFILL_6X4 = "001122001122334455334455"
+# No rule but the clues': rows and columns repeat digits freely. Every 5 has a 1
+# above it or a 9 below it.
+REPEATS_5X5 = "1111155555123459999922222"
+
+
+def swapped(grid, a, b):
+    grid = list(grid)
+    grid[a], grid[b] = grid[b], grid[a]
+    return grid
+
+
+def the_app_accepts_a_solution_on_a_base_with_no_houses(url, solver):
+    """Lines and diagonals that repeat digits, true of the grid, are taken, one
+    false clue per constraint is not, and neither is a grid that breaks the
+    base's own rule."""
+    doc = built(
+        url, base="fillomino", **HOUSELESS["fillomino"][0], addons=["paired-diagonals"]
+    )["doc"]
+    # 3 16 12 adds up to 31; 4 2 9 2 16 12 12 holds three 1s.
+    arrows = [[18, 10, 2], [55, 47, 39, 31, 23, 15, 7]]
+    pair = [("Paired Diagonal Clues", cells, "31") for cells in arrows]
+    wrong = [("Paired Diagonal Clues", cells, "32") for cells in arrows]
+    assert accepts(solver, filled(doc, FILLOMINO_9X7, pair)), "fillomino"
+    assert not accepts(solver, filled(doc, FILLOMINO_9X7, wrong)), "fillomino: 32"
+    # The last two cells of the last row and the row above, on no diagonal.
+    broken = swapped(FILLOMINO_9X7, 53, 62)
+    assert not accepts(solver, filled(doc, broken, pair)), "regions of a wrong size"
+
+    doc = built(
+        url, base="isofill", **HOUSELESS["isofill"][0], addons=["greatest-line"]
+    )["doc"]
+    line = [("Greatest Line", [4, 10, 16], "")]  # 2 2 5
+    wrong = [("Greatest Line", [2, 3, 4], "")]  # 1 1 2: 2 = 1 + 1
+    assert accepts(solver, filled(doc, ISOFILL_6X4, line)), "ISOFILL"
+    assert not accepts(solver, filled(doc, ISOFILL_6X4, wrong)), "ISOFILL: 1 1 2"
+    broken = swapped(ISOFILL_6X4, 0, 23)
+    assert not accepts(solver, filled(doc, broken, line)), "a digit in two parts"
+
+    doc = built(url, base="none", width=5, height=5, addons=ALL_FIVE)["doc"]
+    diagonals = [[19, 23], [0, 6, 12, 18, 24]]  # 9 2, and 1 5 3 9 2 with one 1
+    true = [
+        ("Greatest Line", [0, 1, 5], ""),  # 1 1 5
+        ("Index Lines", [10, 11, 12], ""),  # 1 2 3
+        ("Up to N", [1, 6], "6"),  # column 2 is 1 5 2 ...: 1 + 5 before the 2
+        *[("Paired Diagonal Clues", cells, "11") for cells in diagonals],
+    ]
+    assert accepts(solver, filled(doc, REPEATS_5X5, true)), "no base rule"
+    for wrong in (
+        [("Greatest Line", [5, 6, 0], "")],  # 5 5 1
+        [("Index Lines", [0, 1, 2], "")],  # 1 1 1
+        [("Up to N", [1, 6], "7")],
+        [("Paired Diagonal Clues", cells, "12") for cells in diagonals],
+    ):
+        assert not accepts(solver, filled(doc, REPEATS_5X5, wrong)), f"{wrong}"
+    # A 5 on the bottom row, under a 9.
+    assert not accepts(solver, filled(doc, [*REPEATS_5X5[:24], 5])), "no flatmate"
 
 
 # The clues true of a grid, by side: the left and right ones row by row, the top
@@ -704,6 +883,9 @@ def main():
         outside_clue_constraints_share_a_ring,
         the_fit_says_which_constraints_share_a_ring,
         the_fit_says_which_constraints_share_a_ringed_board,
+        a_base_with_no_houses_is_built,
+        a_base_with_no_houses_opens_with_its_own_rule,
+        the_fit_on_a_base_with_no_houses,
         a_base_that_cannot_work_is_refused,
         a_body_that_is_no_build_request_is_an_error,
         every_answer_carries_the_fit_of_every_row,
@@ -712,6 +894,7 @@ def main():
     solver = SearchCount(1000)
     the_app_accepts_a_known_solution(url, solver)
     the_app_reads_the_rows_columns_and_boxes(url, solver)
+    the_app_accepts_a_solution_on_a_base_with_no_houses(url, solver)
     the_app_accepts_a_solution_inside_its_clues(url, solver)
     the_app_accepts_two_rules_on_one_ring(url, solver)
     the_app_accepts_drawn_constraints_on_a_ringed_board(url, solver)

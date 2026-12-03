@@ -7,7 +7,21 @@ from dataclasses import dataclass
 from bareboard import MAX_DIGIT
 from catalog import CATALOG
 
-ALLOWED, BLOCKED = "allowed", "blocked"
+# An untested constraint is built as an allowed one is: no puzzle here has it on
+# that base, and nothing known rules it out there. It rests on the line kind
+# check: SudokuMaker answers that any line of these bases can repeat a digit
+# (docs/research/2026-12-02-repeat-signal-probe/), so a constraint reasons with
+# no house.
+ALLOWED, UNTESTED, BLOCKED = "allowed", "untested", "blocked"
+
+SUDOKU, ISOFILL, FILLOMINO, NO_RULE = "sudoku", "isofill", "fillomino", "none"
+# Each base type, as a reason names it.
+KINDS = {
+    SUDOKU: "a sudoku base",
+    ISOFILL: "an ISOFILL base",
+    FILLOMINO: "a fillomino base",
+    NO_RULE: "a base with no rule",
+}
 
 # HouseGacComponent.js's own cap on the digits it counts.
 HOUSE_GAC_MAX_DIGIT = 16
@@ -19,9 +33,11 @@ class BaseError(ValueError):
 
 @dataclass(frozen=True)
 class Base:
-    """A sudoku base that can work. `box` is the boxes' (height, width), or
-    None for a size no rectangular box shape tiles."""
+    """A base that can work. `kind` is one of KINDS. `box` is the boxes'
+    (height, width), or None for a size no rectangular box shape tiles and for
+    every base but a sudoku."""
 
+    kind: str
     width: int
     height: int
     min_digit: int
@@ -31,18 +47,42 @@ class Base:
     @property
     def lines_are_one_to_n(self):
         """Does every row and column hold exactly the digits 1 to its length?"""
-        return self.min_digit == 1 and self.width == self.height == self.max_digit
+        return (
+            self.kind == SUDOKU
+            and self.min_digit == 1
+            and self.width == self.height == self.max_digit
+        )
 
 
-def sudoku_base(width, height, min_digit, max_digit, box=None):
-    """The sudoku base of that size. `box` overrides the (height, width) the
-    size picks. Raises BaseError when no board fits."""
+def make_base(kind, width, height, min_digit, max_digit, box=None):
+    """The base of that kind and size. `box` overrides the (height, width) a
+    sudoku's size picks. Raises BaseError when no board fits."""
     if width < 1 or height < 1:
         raise BaseError(f"a {width}x{height} board has no cells")
-    if not 0 <= min_digit <= max_digit <= MAX_DIGIT:
+    # A fillomino digit is its region's size.
+    lowest = 1 if kind == FILLOMINO else 0
+    if not lowest <= min_digit <= max_digit <= MAX_DIGIT:
         raise BaseError(
-            f"digits {min_digit}-{max_digit} are not a range within 0-{MAX_DIGIT}"
+            f"digits {min_digit}-{max_digit} are not a range within "
+            f"{lowest}-{MAX_DIGIT}"
         )
+    if kind == SUDOKU:
+        box = _sudoku_box(width, height, min_digit, max_digit, box)
+    elif box is not None:
+        raise BaseError("only a sudoku base has boxes")
+    if kind == FILLOMINO and min_digit > 1:
+        raise BaseError(f"a fillomino's digits start at 1, not {min_digit}")
+    digits = max_digit - min_digit + 1
+    if kind == ISOFILL and width * height % digits:
+        raise BaseError(
+            f"{width * height} cells do not split evenly among the {digits} digits "
+            f"{min_digit}-{max_digit}"
+        )
+    return Base(kind, width, height, min_digit, max_digit, box)
+
+
+def _sudoku_box(width, height, min_digit, max_digit, box):
+    """The boxes of a sudoku base: `box` if it fits, the size's own for None."""
     side, digits = max(width, height), max_digit - min_digit + 1
     if side > digits:
         raise BaseError(
@@ -50,20 +90,19 @@ def sudoku_base(width, height, min_digit, max_digit, box=None):
             f"{min_digit}-{max_digit} has {digits}"
         )
     if box is None:
-        box = default_box(width, height)
-    else:
-        box_height, box_width = box
-        if min(box) < 1 or height % box_height or width % box_width:
-            raise BaseError(
-                f"boxes {box_height} tall and {box_width} wide do not tile a board "
-                f"{width} wide and {height} tall"
-            )
-        if box_height * box_width > digits:
-            raise BaseError(
-                f"a box of {box_height * box_width} cells needs as many different "
-                f"digits, and {min_digit}-{max_digit} has {digits}"
-            )
-    return Base(width, height, min_digit, max_digit, box)
+        return default_box(width, height)
+    box_height, box_width = box
+    if min(box) < 1 or height % box_height or width % box_width:
+        raise BaseError(
+            f"boxes {box_height} tall and {box_width} wide do not tile a board "
+            f"{width} wide and {height} tall"
+        )
+    if box_height * box_width > digits:
+        raise BaseError(
+            f"a box of {box_height * box_width} cells needs as many different "
+            f"digits, and {min_digit}-{max_digit} has {digits}"
+        )
+    return box
 
 
 def default_box(width, height):
@@ -80,9 +119,15 @@ def default_box(width, height):
     return min(shapes, key=lambda s: (abs(s[0] - s[1]), s[0]), default=None)
 
 
-def _index_lines(base):
+def _has_a_1(base):
     if base.min_digit > 1:
         return f"a line holds the digit 1, and the board's digits start at {base.min_digit}"
+    return None
+
+
+def _index_lines(base):
+    if reason := _has_a_1(base):
+        return reason
     side = max(base.width, base.height)
     if base.max_digit < side:
         return (
@@ -150,6 +195,13 @@ def _hit_counts(base):
     return None
 
 
+def _no_houses(_base):
+    return (
+        "takes every row, column and box to be all different, and this base has "
+        "none that are"
+    )
+
+
 def _always(_base):
     return None
 
@@ -164,7 +216,7 @@ OUTSIDE = frozenset(
 
 # What a sudoku base blocks: each constraint's check answers the reason it does
 # not fit, or None. One with no check is not built on this base.
-SUDOKU = {
+ON_SUDOKU = {
     "greatest-line": _always,
     "index-lines": _index_lines,
     "paired-diagonals": _always,
@@ -177,6 +229,20 @@ SUDOKU = {
     "running-start": _counts_from_1,
     "hit-counts": _hit_counts,
 }
+# What every other base blocks, in the same shape.
+OFF_SUDOKU = {
+    "greatest-line": _always,
+    # A line may be drawn as short as the digits allow.
+    "index-lines": _has_a_1,
+    "paired-diagonals": _always,
+    "up-to-n": _always,
+    "dutch-flatmates": _square_only,
+    "house-gac": _no_houses,
+    "outside-sudoku": _outside_sudoku,
+}
+# The constraints some shipped puzzle here has on a base that is no sudoku
+# (examples/fillomino-paired-diagonals). Any other that fits one is untested.
+TESTED_OFF_SUDOKU = {(FILLOMINO, "paired-diagonals")}
 # May a constraint that fits the base also share a board with a clue ring? The
 # reason it may not, or None. It follows from where the constraint takes its
 # cells: one that reads whole lines of the board, or every cell, takes the ring
@@ -206,6 +272,7 @@ SHARES_THE_RING = (
 )
 NOT_BUILT = "the combiner does not build this one yet"
 FIXED = "comes as fixed templates only"
+IS_A_BASE = "is a base, not a constraint to add: pick it as the base type"
 
 
 def fits(base, outside=frozenset()):
@@ -213,21 +280,27 @@ def fits(base, outside=frozenset()):
     holds the keys of the outside-clue constraints on the board, none for a
     board with no clue ring. An allowed entry's reason is empty, or says what
     sharing the ring asks of the setter."""
+    checks = ON_SUDOKU if base.kind == SUDOKU else OFF_SUDOKU
 
     def fit(entry):
         note = ""
         if entry.templates:
             blocked = FIXED
-        elif entry.key not in SUDOKU:
+        elif entry.key in KINDS:
+            blocked = IS_A_BASE
+        elif entry.key not in checks:
             blocked = NOT_BUILT
         else:
-            blocked = SUDOKU[entry.key](base)
+            blocked = checks[entry.key](base)
             if entry.key in OUTSIDE:
                 note = SHARES_THE_RING if outside - {entry.key} else ""
             elif outside:
                 blocked = blocked or ON_A_RING[entry.key]
         if blocked:
             return {"status": BLOCKED, "reason": blocked}
+        if base.kind != SUDOKU and (base.kind, entry.key) not in TESTED_OFF_SUDOKU:
+            reason = f"no puzzle here has it on {KINDS[base.kind]}"
+            return {"status": UNTESTED, "reason": reason}
         return {"status": ALLOWED, "reason": note}
 
     return {entry.key: fit(entry) for entry in CATALOG}

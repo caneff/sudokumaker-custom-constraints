@@ -6,12 +6,11 @@
 # or more each ship on the chosen lane (docs/line-contract.md) with no cell
 # chosen: the setter selects each one's clue cells in SudokuMaker.
 
-import importlib.util
-import pathlib
 import sys
 from dataclasses import replace
 
-EXAMPLES = pathlib.Path(__file__).resolve().parents[2] / "examples"
+from example_module import EXAMPLES, example_module
+
 sys.path.insert(0, str(EXAMPLES / "_shared"))
 
 from board import Board, make_lines
@@ -68,7 +67,8 @@ def ringed_puzzle(base, keys, house_gac):
     """The puzzle (a document's "puzzle" value) of `base` inside a ring of
     clue cells for the outside-clue constraints `keys`, at least one. The name
     and rules text are the caller's to write."""
-    specs = [_spec(key) for key in keys]
+    # Every example has a build_size.py.
+    specs = [example_module(key, "build_size").SPEC for key in keys]
     first, *others = [
         _lane(base, key, alone=len(keys) == 1)(spec)
         for key, spec in zip(keys, specs, strict=True)
@@ -109,17 +109,3 @@ def ringed_puzzle(base, keys, house_gac):
         lane.example_constraint(lane.drawn(board)) for lane in others
     ]
     return puzzle
-
-
-def _spec(key):
-    """The `SPEC` of examples/<key>/build_size.py, loaded under its own name:
-    every example has a build_size.py."""
-    name = f"{key.replace('-', '_')}_build_size"
-    if name not in sys.modules:
-        found = importlib.util.spec_from_file_location(
-            name, EXAMPLES / key / "build_size.py"
-        )
-        module = importlib.util.module_from_spec(found)
-        sys.modules[name] = module
-        found.loader.exec_module(module)
-    return sys.modules[name].SPEC
