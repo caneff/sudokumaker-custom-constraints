@@ -118,7 +118,7 @@ def make_groups(rng, grid, n_groups, n_digits):
     ]
 
 
-def search(seed, n_groups=24, n_digits=2):
+def search(seed, n_groups, n_digits):
     return search_board(
         seed, lambda rng, grid: make_groups(rng, grid, n_groups, n_digits), model
     )

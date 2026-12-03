@@ -143,6 +143,29 @@ function loadWorker () {
   return { onmessage, drain, ...exposed }
 }
 
+// Runs `run` with every error the bundle logs thrown instead, and resolves to
+// what it returns.
+//
+// Every error path in the bundle -- a bad initial grid, a custom
+// component's `initialize`/`update`/`validate` throwing, the main backend
+// code throwing -- is caught internally and only `console.error`'d
+// (`logConstraintError`, bundle.claude.js:9911); nothing propagates to the
+// worker's own postMessage protocol. A batch scorer cannot afford that: a
+// broken constraint would silently score every puzzle as "no solutions"
+// instead of failing loud. So `console.error` is made to throw for the
+// duration of the run, restored after. This is a process-global patch, so
+// two overlapping runs in the same process are not safe; fine for these
+// CLIs' one-run-at-a-time use, not for a worker pool.
+export async function failOnLoggedError (run) {
+  const realConsoleError = console.error
+  console.error = (error) => { throw error instanceof Error ? error : new Error(String(error)) }
+  try {
+    return await run()
+  } finally {
+    console.error = realConsoleError
+  }
+}
+
 // Starts the real solver on a decoded puzzle document and hands the started
 // worker to `run`, under the error trap below; resolves to what `run`
 // returns. `verbose` is the start message's flag. Throws when the solver
@@ -151,19 +174,7 @@ async function withStartedWorker (doc, run, { verbose = false, wide = false, ste
   const worker = loadWorker()
   const start = { ...buildStartMessage(doc, { stepTypes: stepTypes ?? Object.values(worker.LogicStepType), wide }), verbose }
 
-  // Every error path in the bundle -- a bad initial grid, a custom
-  // component's `initialize`/`update`/`validate` throwing, the main backend
-  // code throwing -- is caught internally and only `console.error`'d
-  // (`logConstraintError`, bundle.claude.js:9911); nothing propagates to the
-  // worker's own postMessage protocol. A batch scorer cannot afford that: a
-  // broken constraint would silently score every puzzle as "no solutions"
-  // instead of failing loud. So `console.error` is made to throw for the
-  // duration of the run, restored after. This is a process-global patch, so
-  // two overlapping runs in the same process are not safe; fine for these
-  // CLIs' one-run-at-a-time use, not for a worker pool.
-  const realConsoleError = console.error
-  console.error = (error) => { throw error instanceof Error ? error : new Error(String(error)) }
-  try {
+  return failOnLoggedError(async () => {
     // Awaited directly, not through onmessage's fire-and-forget dispatch --
     // see loadWorker's comment: handleStartMessage is `async` with no
     // internal `await`, so a thrown error only surfaces this way.
@@ -182,9 +193,7 @@ async function withStartedWorker (doc, run, { verbose = false, wide = false, ste
       throw new Error(`solver rejected the initial grid: ${init.error ?? '(no message)'}`)
     }
     return run(worker)
-  } finally {
-    console.error = realConsoleError
-  }
+  })
 }
 
 // Runs a decoded puzzle document through the real solver: a "start" message,
