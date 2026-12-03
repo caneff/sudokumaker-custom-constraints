@@ -53,7 +53,7 @@ python_sources(
                 "examples/_shared/paired-diagonal-main.js:js",
                 # The takeover constraint, on every board.
                 "examples/count-digits-gac/build_takeover.py:py",
-                "examples/count-digits-gac/takeover/main-takeover.js:js",
+                "examples/count-digits-gac/takeover/main-takeover.js:../js",
                 "examples/count-digits-gac/CountDigitsGacComponent.js:js",
                 "examples/count-digits-gac/RequiredDigitsGacComponent.js:js",
             ]
