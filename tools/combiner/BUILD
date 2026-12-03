@@ -2,7 +2,8 @@
 # code, component and manifest by path, and ringed.py each outside-clue one's
 # build_size.py, main code and components, which no import shows. A new
 # constraint needs a row in catalog.CATALOG, its check in fit.ON_SUDOKU, a place
-# in fit.OUTSIDE or fit.ON_A_RING, and its files here. An ISOFILL or fillomino base
+# in fit.OUTSIDE or fit.ON_A_RING, and its files here. count-digits-gac's
+# takeover constraint is on every board, with no row. An ISOFILL or fillomino base
 # is read off its example's build_link.py, and ships main.js, or main-ringed.js
 # inside a clue ring.
 BASES = {"isofill": "IsofillComponent.js", "fillomino": "FillominoComponent.js"}
@@ -50,6 +51,11 @@ python_sources(
                 *(f"examples/{name}/{js}:js" for name, js in BASES.items()),
                 # `// #include ../_shared/paired-diagonal-main.js`.
                 "examples/_shared/paired-diagonal-main.js:js",
+                # The takeover constraint, on every board.
+                "examples/count-digits-gac/build_takeover.py:py",
+                "examples/count-digits-gac/takeover/main-takeover.js:../js",
+                "examples/count-digits-gac/CountDigitsGacComponent.js:js",
+                "examples/count-digits-gac/RequiredDigitsGacComponent.js:js",
             ]
         },
         "ringed.py": {
