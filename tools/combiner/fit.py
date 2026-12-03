@@ -270,7 +270,7 @@ SHARES_THE_RING = (
     "shares the clue ring: each outside-clue constraint reads only the ring "
     "cells you select for it in SudokuMaker"
 )
-NOT_BUILT = "the combiner does not build this one yet"
+NOT_BUILT = "the combiner does not put this one on this base yet"
 FIXED = "comes as fixed templates only"
 IS_A_BASE = "is a base, not a constraint to add: pick it as the base type"
 
