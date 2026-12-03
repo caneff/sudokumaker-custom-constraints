@@ -662,7 +662,7 @@ FILLOMINO_9X7 = [
 ISOFILL_6X4 = "001122001122334455334455"
 # No rule but the clues': rows and columns repeat digits freely. Every 5 has a 1
 # above it or a 9 below it.
-REPEATS_5X5 = "1111155555123459999922222"
+REPEATS_5X5 = "1111155555123459944922222"
 
 
 def swapped(grid, a, b):
@@ -699,18 +699,18 @@ def the_app_accepts_a_solution_on_a_base_with_no_houses(url, solver):
     assert not accepts(solver, filled(doc, broken, line)), "a digit in two parts"
 
     doc = built(url, base="none", width=5, height=5, addons=ALL_FIVE)["doc"]
-    diagonals = [[19, 23], [0, 6, 12, 18, 24]]  # 9 2, and 1 5 3 9 2 with one 1
+    diagonals = [[19, 23], [0, 6, 12, 18, 24]]  # 9 2, and 1 5 3 4 2 with one 1
     true = [
         ("Greatest Line", [0, 1, 5], ""),  # 1 1 5
         ("Index Lines", [10, 11, 12], ""),  # 1 2 3
-        ("Up to N", [1, 6], "6"),  # column 2 is 1 5 2 ...: 1 + 5 before the 2
+        ("Up to N", [15, 16], "18"),  # row 4 is 9 9 4 ...: 9 + 9 before the 4
         *[("Paired Diagonal Clues", cells, "11") for cells in diagonals],
     ]
     assert accepts(solver, filled(doc, REPEATS_5X5, true)), "no base rule"
     for wrong in (
         [("Greatest Line", [5, 6, 0], "")],  # 5 5 1
         [("Index Lines", [0, 1, 2], "")],  # 1 1 1
-        [("Up to N", [1, 6], "7")],
+        [("Up to N", [15, 16], "19")],
         [("Paired Diagonal Clues", cells, "12") for cells in diagonals],
     ):
         assert not accepts(solver, filled(doc, REPEATS_5X5, wrong)), f"{wrong}"
